@@ -50,6 +50,9 @@ pub(crate) struct Ability {
     pub icon: Option<(usize, String)>,
     /// When the ability can be used, such as "In melee".
     pub conditions: Vec<String>,
+    /// What keeps a passive ability switched on, such as "Health below 50%". The game
+    /// switches it off on its own once any of these stops holding.
+    pub active_while: Vec<String>,
     /// Stat changes while active: the value as shown, and the stat's name.
     pub stats: Vec<(String, String)>,
     pub duration: Option<f64>,
@@ -691,16 +694,34 @@ impl Game {
                 .or_default()
                 .push(row);
         }
+        let flag_text = |flag: &str| {
+            text(format!(
+                "special_ability_invalid_usage_flags_alt_description_{flag}"
+            ))
+            .map(|label| label.split_whitespace().collect::<Vec<_>>().join(" "))
+        };
         let mut flags = BTreeMap::<String, Vec<String>>::new();
         for row in source.effective(
             "special_ability_to_invalid_usage_flags",
             &["special_ability", "invalid_usage_flag"],
         )? {
             let flag = field(&row, "invalid_usage_flag");
-            if let Some(label) = text(format!(
-                "special_ability_invalid_usage_flags_alt_description_{flag}"
-            )) {
+            if let Some(label) = flag_text(flag) {
                 flags
+                    .entry(field(&row, "special_ability").to_owned())
+                    .or_default()
+                    .push(label);
+            }
+        }
+        // A flag's alternate text names the state the ability needs, so the flags that
+        // switch an ability off read as what keeps it on.
+        let mut active_while = BTreeMap::<String, Vec<String>>::new();
+        for row in source.effective(
+            "special_ability_to_auto_deactivate_flags",
+            &["special_ability", "deactivate_flag"],
+        )? {
+            if let Some(label) = flag_text(field(&row, "deactivate_flag")) {
+                active_while
                     .entry(field(&row, "special_ability").to_owned())
                     .or_default()
                     .push(label);
@@ -1062,6 +1083,7 @@ impl Game {
                         .unwrap_or_default(),
                     icon,
                     conditions: flags.remove(key).unwrap_or_default(),
+                    active_while: active_while.remove(key).unwrap_or_default(),
                     stats: lines,
                     duration,
                     cooldown: special

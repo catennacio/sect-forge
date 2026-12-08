@@ -646,6 +646,8 @@ fn ability_card(
     }
     if let Some(range) = ability.effect_range {
         reach.push((metres(range), "Effect range".to_owned()));
+    } else if ability.affects == ["Self"] {
+        reach.push(("Self".to_owned(), "Effect range".to_owned()));
     }
     let count = |units: i64| {
         if units < 0 {
@@ -677,8 +679,15 @@ fn ability_card(
     if let Some(uses) = ability.uses {
         timing.push((uses.to_string(), "Uses per battle".to_owned()));
     }
-    // A passive ability with limited uses fires on its own when its moment comes.
-    let automatic = ability.passive && ability.uses.is_some();
+    // A passive ability with limited uses or a trigger turns on by itself when its
+    // moment comes; any other passive ability is on for the whole battle.
+    let activation = ability.passive.then(|| {
+        if ability.uses.is_some() || !ability.active_while.is_empty() {
+            "Activates automatically"
+        } else {
+            "Always active"
+        }
+    });
     let frame = super::hover_card::frame();
     if wide {
         frame.w_full()
@@ -709,8 +718,8 @@ fn ability_card(
                     .when(!ability.kind.is_empty(), |title| {
                         title.child(super::body(ability.kind.clone()).text_color(rgb(PAPER)))
                     })
-                    .when(automatic, |title| {
-                        title.child(caption("Activates automatically"))
+                    .when_some(activation, |title, activation| {
+                        title.child(caption(activation))
                     }),
             ),
     )
@@ -739,6 +748,23 @@ fn ability_card(
                 .children(
                     ability
                         .conditions
+                        .iter()
+                        .map(|condition| super::body(condition.clone()).text_color(rgb(PAPER))),
+                ),
+        )
+    })
+    .when(!ability.active_while.is_empty(), |card| {
+        card.child(
+            col()
+                .gap_1()
+                .child(
+                    super::body("Active while:")
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(rgb(PAPER)),
+                )
+                .children(
+                    ability
+                        .active_while
                         .iter()
                         .map(|condition| super::body(condition.clone()).text_color(rgb(PAPER))),
                 ),

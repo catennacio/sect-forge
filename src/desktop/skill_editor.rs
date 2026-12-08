@@ -885,7 +885,7 @@ fn skill_matches(
             text.push(' ');
             text.push_str(description);
         }
-        for condition in &ability.conditions {
+        for condition in ability.conditions.iter().chain(&ability.active_while) {
             text.push(' ');
             text.push_str(condition);
         }
