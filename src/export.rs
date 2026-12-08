@@ -279,15 +279,21 @@ pub fn build(game: &Game, config: Config, output: &Path, report: impl Fn(&str)) 
             .with_context(|| format!("Place the founder's {} retinue", mode.key()))?;
         }
         if let Some(warlord) = warlord {
-            generated = warlords::startpos(
-                &raw(trom_pack.or(expanded_pack).unwrap_or(&game.pack), &path)?,
-                &generated,
-                warlord,
-                &key,
-            )
-            .with_context(|| {
-                format!("Apply {}’s {} campaign playstyle", warlord.name, mode.key())
-            })?;
+            // A 194 CE leader's faction state lives in that campaign's start.
+            let source = if warlord.family.source_campaign() == CAMPAIGN {
+                raw(trom_pack.or(expanded_pack).unwrap_or(&game.pack), &path)?
+            } else {
+                let source_path = format!(
+                    "campaigns/{}/startpos_{}.esf",
+                    warlord.family.source_campaign(),
+                    mode.key()
+                );
+                raw(&game.pack, &source_path)?
+            };
+            generated =
+                warlords::startpos(&source, &generated, warlord, &key).with_context(|| {
+                    format!("Apply {}’s {} campaign playstyle", warlord.name, mode.key())
+                })?;
         }
         if let Some(project) = config.founder.skill_trees.get(&mode)
             && let Some(catalog) = &skill_catalog
@@ -1367,6 +1373,9 @@ fn scripts(
     };
     let tiers = doctrines::influence_thresholds(config.variant);
     let influence_cap = doctrines::influence_cap(config.variant).to_string();
+    let starting_gold = config
+        .starting_gold
+        .map_or_else(|| "nil".to_owned(), |gold| gold.to_string());
     let start_x = site.x.to_string();
     let start_y = site.y.to_string();
     let officers = config
@@ -1468,6 +1477,7 @@ fn scripts(
         ("__INFLUENCE_TIERS__", tiers.as_str()),
         ("__INFLUENCE_CAP__", influence_cap.as_str()),
         ("__IS_WARLORD__", if warlord { "true" } else { "false" }),
+        ("__STARTING_GOLD__", starting_gold.as_str()),
     ] {
         rules = rules.replace(marker, value);
     }

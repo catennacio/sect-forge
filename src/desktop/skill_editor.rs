@@ -249,6 +249,7 @@ impl Editor {
                                         None,
                                         true,
                                         true,
+                                        None,
                                     )),
                             )
                         }),
@@ -277,7 +278,7 @@ impl Editor {
             )
             .filter(|(key, skill)| {
                 let ability = skill_ability(catalog, key);
-                filters.matches(key, ability) && skill_matches(&query, catalog, key, skill)
+                filters.matches(key, skill, ability) && skill_matches(&query, catalog, key, skill)
             })
             .collect();
         // The current skill keeps its place by name; opening the popup scrolls to it. Ties
@@ -398,6 +399,7 @@ impl Editor {
             preview,
             true,
             true,
+            None,
         ));
         let inspector = selection_panel("selected-skill", "Choose a node", None, detail)
             .build()
@@ -426,18 +428,12 @@ impl Editor {
     /// Kind, ability type and element filters, like the career filters.
     fn skill_filter_bar(&self, catalog: &SkillCatalog, cx: &mut Context<Self>) -> Div {
         let filters = &self.skill_filters;
-        let kinds = ability_types(catalog);
-        let selected_kind = filters
-            .ability_type
-            .as_ref()
-            .and_then(|kind| kinds.iter().position(|k| k == kind));
-        let mut kind_choices: Vec<(Option<usize>, SharedString)> =
+        let mut group_choices: Vec<(Option<&'static str>, SharedString)> =
             vec![(None, "Any ability type".into())];
-        kind_choices.extend(
-            kinds
-                .iter()
-                .enumerate()
-                .map(|(i, kind)| (Some(i), kind.clone().into())),
+        group_choices.extend(
+            ability_groups(catalog)
+                .into_iter()
+                .map(|group| (Some(group), group.into())),
         );
         row_ui()
             .gap_3()
@@ -457,12 +453,9 @@ impl Editor {
             ))
             .child(super::catalog::filter_menu(
                 "Ability type",
-                kind_choices,
-                selected_kind,
-                |this, index| {
-                    let kinds = this.skill_catalog().map(ability_types).unwrap_or_default();
-                    this.skill_filters.ability_type = index.and_then(|i| kinds.get(i).cloned());
-                },
+                group_choices,
+                filters.ability_group,
+                |this, group| this.skill_filters.ability_group = group,
                 cx,
             ))
             .child(super::catalog::filter_menu(
@@ -477,6 +470,17 @@ impl Editor {
                 ],
                 filters.element,
                 |this, element| this.skill_filters.element = element,
+                cx,
+            ))
+            .child(super::catalog::filter_menu(
+                "Officer",
+                vec![
+                    (None, "All skills"),
+                    (Some(true), "Unique skills"),
+                    (Some(false), "Generic skills"),
+                ],
+                filters.unique,
+                |this, unique| this.skill_filters.unique = unique,
                 cx,
             ))
             .when(*filters != SkillFilters::default(), |row| {
@@ -533,7 +537,10 @@ impl Editor {
             .map(|e| e.label.as_str())
             .unwrap_or(&skill.description);
         let inspected = self.skill_candidate.as_deref() == Some(key);
-        Button::new(SharedString::from(format!("skill-choice-{key}")))
+        // Hovering shows the full card; clicking still shows it in the side panel.
+        let hover = super::skill_tree::SkillCard::candidate(cx.weak_entity(), &target.node, key);
+        let hover = if chosen { hover.current() } else { hover };
+        let button = Button::new(SharedString::from(format!("skill-choice-{key}")))
             .outline()
             .w_full()
             .h(ui_length(72.))
@@ -578,7 +585,13 @@ impl Editor {
             .on_click(cx.listener(move |s, _, _, cx| {
                 s.skill_candidate = Some(key_owned.clone());
                 cx.notify();
-            }))
+            }));
+        div()
+            .id(SharedString::from(format!("skill-choice-hover-{key}")))
+            .w_full()
+            .min_w_0()
+            .child(button)
+            .tooltip(hover.builder())
             .into_any_element()
     }
 
@@ -658,16 +671,69 @@ impl SelectionPanel {
     }
 }
 
-fn ability_types(catalog: &SkillCatalog) -> Vec<String> {
-    let mut kinds: Vec<String> = catalog
-        .abilities
-        .values()
-        .map(|ability| ability.kind.clone())
-        .filter(|kind| !kind.is_empty())
+/// Broad ability categories, in menu order. The game has dozens of ability types, many
+/// near-duplicates ("Passive Melee Buff (Self)", "Conditional Offence Buff (Self)") and most
+/// never granted by a skill, so the filter groups them.
+const ABILITY_GROUPS: &[&str] = &[
+    "Melee attack",
+    "Missile attack",
+    "Area attack",
+    "Active buff",
+    "Active debuff",
+    "Passive buff",
+    "Passive debuff",
+    "Formation",
+    "Other",
+];
+
+/// The category an ability type belongs to, such as "Missile attack" for
+/// "Missile Attack (Targeted)".
+fn ability_group(kind: &str) -> Option<&'static str> {
+    let kind = kind.trim().to_lowercase();
+    if kind.is_empty() {
+        return None;
+    }
+    let passive = kind.starts_with("passive") || kind.starts_with("conditional");
+    Some(if kind.contains("formation") {
+        "Formation"
+    } else if kind.starts_with("melee attack") {
+        "Melee attack"
+    } else if kind.starts_with("missile attack") {
+        "Missile attack"
+    } else if kind.starts_with("area attack")
+        || kind.starts_with("aoe attack")
+        || kind.starts_with("splash attack")
+    {
+        "Area attack"
+    } else if kind.contains("debuff") {
+        if passive {
+            "Passive debuff"
+        } else {
+            "Active debuff"
+        }
+    } else if kind.contains("buff") || kind.contains("restoration") || kind == "active ability" {
+        if passive {
+            "Passive buff"
+        } else {
+            "Active buff"
+        }
+    } else {
+        "Other"
+    })
+}
+
+/// The categories at least one skill's ability falls into, so no choice comes up empty.
+fn ability_groups(catalog: &SkillCatalog) -> Vec<&'static str> {
+    let found: std::collections::BTreeSet<&str> = catalog
+        .skills
+        .keys()
+        .filter_map(|key| ability_group(&skill_ability(catalog, key)?.kind))
         .collect();
-    kinds.sort();
-    kinds.dedup();
-    kinds
+    ABILITY_GROUPS
+        .iter()
+        .copied()
+        .filter(|group| found.contains(group))
+        .collect()
 }
 
 /// Where a chosen skill goes.
@@ -691,25 +757,34 @@ pub(super) enum SkillKind {
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(super) struct SkillFilters {
     kind: Option<SkillKind>,
-    ability_type: Option<String>,
+    ability_group: Option<&'static str>,
     element: Option<&'static str>,
+    /// `Some(true)` for skills unique to one historical officer, `Some(false)` for the rest.
+    unique: Option<bool>,
 }
 
 impl SkillFilters {
-    fn matches(&self, key: &str, ability: Option<&crate::game::skills::Ability>) -> bool {
+    fn matches(
+        &self,
+        key: &str,
+        skill: &crate::game::skills::Skill,
+        ability: Option<&crate::game::skills::Ability>,
+    ) -> bool {
         let kind = match ability {
             Some(ability) if ability.passive => SkillKind::Passive,
             Some(_) => SkillKind::Active,
             None => SkillKind::Effects,
         };
         self.kind.is_none_or(|wanted| wanted == kind)
-            && self
-                .ability_type
-                .as_ref()
-                .is_none_or(|wanted| ability.is_some_and(|a| &a.kind == wanted))
+            && self.ability_group.is_none_or(|wanted| {
+                ability.is_some_and(|a| ability_group(&a.kind) == Some(wanted))
+            })
             && self
                 .element
                 .is_none_or(|element| key.split('_').any(|part| part == element))
+            && self
+                .unique
+                .is_none_or(|unique| unique == skill.unique_to.is_some())
     }
 }
 
@@ -806,11 +881,16 @@ fn skill_matches(
         text.push_str(&ability.title);
         text.push(' ');
         text.push_str(&ability.kind);
+        if let Some(description) = &ability.description {
+            text.push(' ');
+            text.push_str(description);
+        }
         for condition in &ability.conditions {
             text.push(' ');
             text.push_str(condition);
         }
-        for (_, label) in &ability.stats {
+        let stages = ability.stages.iter().flat_map(|stage| &stage.stats);
+        for (_, label) in ability.stats.iter().chain(stages) {
             text.push(' ');
             text.push_str(label);
         }
@@ -829,4 +909,32 @@ fn skill_matches(
             None => text.contains(word.as_str()),
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ABILITY_GROUPS, ability_group};
+
+    #[test]
+    fn ability_types_fold_into_broad_groups() {
+        for (kind, group) in [
+            ("Melee Attack", "Melee attack"),
+            ("Missile Attack (Targeted)", "Missile attack"),
+            ("Area Attack (Cone)", "Area attack"),
+            ("Splash Attack", "Area attack"),
+            ("Active Buff (Single Target)", "Active buff"),
+            ("Active Ability", "Active buff"),
+            ("Instant HP Restoration (Self)", "Active buff"),
+            ("Melee Debuff", "Active debuff"),
+            ("Passive Melee Buff (Self)", "Passive buff"),
+            ("Conditional Offence Buff (Self)", "Passive buff"),
+            ("Conditional Enemy HP Debuff (Area)", "Passive debuff"),
+            ("Mobile Cavalry Formation", "Formation"),
+            ("Relationship Effect", "Other"),
+        ] {
+            assert_eq!(ability_group(kind), Some(group), "{kind}");
+            assert!(ABILITY_GROUPS.contains(&group));
+        }
+        assert_eq!(ability_group(""), None);
+    }
 }

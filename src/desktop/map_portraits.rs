@@ -18,6 +18,8 @@ pub(super) struct WarlordPin {
 pub(super) fn load(pack: &Pack) -> Vec<WarlordPin> {
     WARLORDS
         .iter()
+        // 194 CE leaders have no seat on the 190 CE map.
+        .filter(|w| w.family != crate::config::WarlordFamily::Start194)
         .map(|w| WarlordPin {
             key: w.faction.clone(),
             label: w.name.clone(),

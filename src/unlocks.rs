@@ -13,6 +13,8 @@ use crate::{
 pub struct Sources<'a> {
     game: &'a Pack,
     overlays: Vec<&'a Pack>,
+    /// Merge the way the game merges the player's own mods; see [`Sources::as_the_game_loads`].
+    game_rules: bool,
 }
 
 impl<'a> Sources<'a> {
@@ -20,7 +22,18 @@ impl<'a> Sources<'a> {
         Self {
             game,
             overlays: overlays.into_iter().collect(),
+            game_rules: false,
         }
+    }
+
+    /// Merges tables as the game does across many mods: when two table files give the
+    /// same record, the file whose name sorts first wins, whichever pack it is in (hence
+    /// modders' "!!" prefixes); pack priority only settles files with the same name.
+    /// Overlay tables in versions the bundled schema doesn't know are skipped, keeping the
+    /// rows beneath them, since the player's mods may hold any.
+    pub fn as_the_game_loads(mut self) -> Self {
+        self.game_rules = true;
+        self
     }
 
     pub(crate) fn effective(&self, table: &str, keys: &[&str]) -> Result<Vec<Row>> {
@@ -36,8 +49,14 @@ impl<'a> Sources<'a> {
             paths
         };
         let mut result = BTreeMap::new();
-        let mut insert = |pack: &Pack, path: &str| -> Result<()> {
-            for record in rows_at(pack, path)? {
+        let game_rules = self.game_rules;
+        let mut insert = |pack: &Pack, path: &str, overlay: bool| -> Result<()> {
+            let records = match rows_at(pack, path) {
+                Ok(records) => records,
+                Err(_) if game_rules && overlay => return Ok(()),
+                Err(error) => return Err(error),
+            };
+            for record in records {
                 let id = keys
                     .iter()
                     .map(|key| record.get(*key).map(ToString::to_string))
@@ -46,10 +65,24 @@ impl<'a> Sources<'a> {
             }
             Ok(())
         };
-        for (index, pack) in std::iter::once(self.game)
+        let packs: Vec<&Pack> = std::iter::once(self.game)
             .chain(self.overlays.iter().copied())
-            .enumerate()
-        {
+            .collect();
+        if self.game_rules {
+            // Each file name from its highest-priority pack, then the files read from the
+            // last name to the first, so the first name's records are written last and win.
+            let mut files = BTreeMap::new();
+            for (index, pack) in packs.iter().enumerate() {
+                for path in paths(pack) {
+                    files.insert(path, index);
+                }
+            }
+            for (path, index) in files.into_iter().rev() {
+                insert(packs[index], &path, index > 0)?;
+            }
+            return Ok(result.into_values().collect());
+        }
+        for (index, pack) in packs.into_iter().enumerate() {
             let mut files = paths(pack);
             if index > 0 {
                 files.sort_by_key(|path| !path.ends_with("/data__"));
@@ -60,7 +93,7 @@ impl<'a> Sources<'a> {
                     .iter()
                     .all(|higher| higher.file(&path, false).is_none())
                 {
-                    insert(pack, &path)?;
+                    insert(pack, &path, index > 0)?;
                 }
             }
         }

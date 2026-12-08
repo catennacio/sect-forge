@@ -14,6 +14,8 @@ const PORTRAIT_WIDTH: f32 = 360.;
 const PORTRAIT_REACH: f32 = 0.8;
 const SLOT_COLUMN_WIDTH: f32 = 108.;
 const SLOT_SIZE: f32 = 56.;
+/// How much larger the character sheet's slots are than `SLOT_SIZE`.
+const SHEET_SLOT_SCALE: f32 = 1.4;
 /// The thick gold-rimmed ring around equipped items.
 const SLOT_RING: f32 = 5.;
 /// Item art is drawn this much larger than its ring, overlapping it as in the game.
@@ -180,8 +182,8 @@ impl Editor {
                 div()
                     .absolute()
                     .top_0()
+                    // As tall as the sheet, down to the bottom of the skill tree.
                     .bottom_0()
-                    .max_h(window.viewport_size().height * 0.67)
                     .left(px(PORTRAIT_LEFT * factor))
                     .w(px(art_width))
                     .child(self.sheet_portrait(cx)),
@@ -401,11 +403,11 @@ impl Editor {
         let catalog = self.equipment_catalog().ok();
         let editor = cx.weak_entity();
         let read_only = self.character_read_only();
-        // Keep the first slot in view even when enlarged text makes the sheet very tall.
+        // As in the game, the column sits low, ending level with the bottom of the portrait.
         col()
             .w(px(SLOT_COLUMN_WIDTH * factor))
             .flex_shrink_0()
-            .justify_start()
+            .justify_end()
             .gap_3()
             .items_center()
             .pt(px(24. * factor))
@@ -434,14 +436,20 @@ impl Editor {
                     .block_mouse_except_scroll()
                     .child(item_badge(
                         icon,
-                        SLOT_SIZE * factor,
+                        SLOT_SIZE * SHEET_SLOT_SCALE * factor,
                         ring,
                         INK,
                         Some(SharedString::from(format!("slot-{slot}"))),
                     ))
+                    // The slot's type, then the item worn in it.
+                    .child(
+                        caption(super::equipment_picker::slot_title(slot).to_uppercase())
+                            .pt_1()
+                            .text_size(ui_length(9.))
+                            .text_color(rgb(PAPER)),
+                    )
                     .child(
                         caption(name)
-                            .pt_1()
                             .max_w_full()
                             .truncate()
                             .text_size(ui_length(10.)),

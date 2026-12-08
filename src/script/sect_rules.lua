@@ -24,6 +24,7 @@ local starting_building = "__START_BUILDING__"
 local sect_mode = __SECT_MODE__
 local is_cult = __IS_CULT__
 local is_warlord = __IS_WARLORD__
+local starting_gold = __STARTING_GOLD__
 local hepu = "3k_main_hepu_capital"
 local base_value = faction_key .. "_base"
 local growth_turn = faction_key .. "_growth_turn"
@@ -572,6 +573,16 @@ end)
 cm:add_first_tick_callback_new(function()
     local owner = faction()
     if not owner or owner:is_null_interface() or owner:is_dead() then return end
+    if starting_gold then
+        -- Runs once, on a new campaign only: saves keep whatever the treasury became.
+        local difference = starting_gold - owner:treasury()
+        if difference > 0 then
+            cm:modify_faction(faction_key):increase_treasury(difference)
+        elseif difference < 0 then
+            cm:modify_faction(faction_key):decrease_treasury(-difference)
+        end
+        output("[SectForge] " .. faction_key .. " starting treasury=" .. starting_gold)
+    end
     if start_preplaced then run_starting_step("clear the starting settlement", vacate_starting_city, owner) end
     if expanded_start then run_starting_step("deploy the starting army", deploy_expanded_army, owner) end
     if not is_warlord then cm:modify_faction(faction_key):set_tech_research_cooldown(0) end

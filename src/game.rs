@@ -160,6 +160,84 @@ pub fn resolve_pack_path(path: &Path) -> PathBuf {
     path.to_owned()
 }
 
+/// The game's user folders (`AppData/Roaming/The Creative Assembly`), in Wine prefixes and,
+/// on Windows, the user's own.
+fn creative_assembly_folders() -> Vec<PathBuf> {
+    let mut roaming: Vec<PathBuf> = wine_prefixes()
+        .into_iter()
+        .flat_map(|prefix| read_dir(&prefix.join("drive_c").join("users")).collect::<Vec<_>>())
+        .map(|user| user.join("AppData").join("Roaming"))
+        .collect();
+    roaming.extend(std::env::var_os("APPDATA").map(PathBuf::from));
+    roaming
+        .into_iter()
+        .map(|folder| folder.join("The Creative Assembly"))
+        .filter(|folder| folder.is_dir())
+        .collect()
+}
+
+/// The battle unit size the player has set in the game's options: 0 small, 1 medium,
+/// 2 large, 3 ultra, 4 extreme. The most recently saved preferences win.
+pub fn unit_size() -> Option<u8> {
+    let mut files: Vec<PathBuf> = creative_assembly_folders()
+        .into_iter()
+        .map(|folder| {
+            folder
+                .join("ThreeKingdoms")
+                .join("scripts")
+                .join("preferences.script.txt")
+        })
+        .filter(|path| path.is_file())
+        .collect();
+    files.sort_by_key(|path| fs::metadata(path).and_then(|m| m.modified()).ok());
+    let text = fs::read_to_string(files.last()?).ok()?;
+    text.lines().find_map(|line| {
+        line.trim()
+            .strip_prefix("gfx_unit_size ")?
+            .split(';')
+            .next()?
+            .trim()
+            .parse()
+            .ok()
+    })
+}
+
+/// The mod packs the game's launcher has turned on, highest priority first, as the
+/// launcher's mod list orders them. Empty when no launcher mod list is found.
+pub fn active_mods() -> Vec<PathBuf> {
+    let mut lists: Vec<PathBuf> = Vec::new();
+    for folder in creative_assembly_folders() {
+        let launcher = folder.join("Launcher");
+        lists.extend(read_dir(&launcher).filter(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().ends_with("moddata.dat"))
+        }));
+    }
+    // The most recently saved list is the one the launcher uses now.
+    lists.sort_by_key(|path| fs::metadata(path).and_then(|m| m.modified()).ok());
+    let Some(list) = lists.last() else {
+        return Vec::new();
+    };
+    let Ok(entries) = fs::read_to_string(list)
+        .map_err(anyhow::Error::from)
+        .and_then(|text| Ok(serde_json::from_str::<Vec<serde_json::Value>>(&text)?))
+    else {
+        return Vec::new();
+    };
+    let mut mods: Vec<(i64, PathBuf)> = entries
+        .iter()
+        .filter(|entry| entry["game"].as_str() == Some("threekingdoms"))
+        .filter(|entry| entry["active"].as_bool() == Some(true))
+        .filter_map(|entry| {
+            let path = resolve_pack_path(Path::new(entry["packfile"].as_str()?));
+            path.is_file()
+                .then(|| (entry["order"].as_i64().unwrap_or(i64::MAX), path))
+        })
+        .collect();
+    mods.sort_by_key(|(order, _)| *order);
+    mods.into_iter().map(|(_, path)| path).collect()
+}
+
 pub fn workshop_packs() -> Vec<PathBuf> {
     let mut files = BTreeSet::new();
     for root in steam_roots() {

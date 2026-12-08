@@ -25,6 +25,9 @@ pub(crate) struct Skill {
     pub icon: Option<(usize, String)>,
     pub rank: i64,
     levels: i64,
+    /// The historical officer this skill belongs to, when only that officer's skill trees
+    /// have it.
+    pub unique_to: Option<String>,
 }
 
 /// One line of a skill's effects, as the game's skill tooltip lists them.
@@ -56,6 +59,39 @@ pub(crate) struct Ability {
     pub uses: Option<i64>,
     /// Always on, rather than activated in battle.
     pub passive: bool,
+    /// What the ability does, in the game's words.
+    pub description: Option<String>,
+    /// Radius of the ability's effect, in metres.
+    pub effect_range: Option<f64>,
+    /// How far away a target can be chosen, in metres.
+    pub cast_range: Option<f64>,
+    /// Who or what the ability is aimed at: "Self", "Allies", "Enemies", "Ground".
+    pub targets: Vec<&'static str>,
+    /// Most units it affects at once: allied, then enemy. Negative means every unit in range.
+    pub affected: (Option<i64>, Option<i64>),
+    /// Who feels its effects: "Self", "Allies", "Enemies".
+    pub affects: Vec<&'static str>,
+    /// Effects beyond stat changes, such as "Unbreakable" or "Heals 50 HP every 2s".
+    pub behaviours: Vec<String>,
+    /// How the ability's effects change over time, when it runs through several phases:
+    /// each phase in turn, replacing the one before. Empty for a single-phase ability,
+    /// whose effects are in `stats` and `behaviours`.
+    pub stages: Vec<Stage>,
+    /// The unit size its damage figures are scaled for, as the game scales ability damage
+    /// by the player's unit size setting; `None` when no figure was scaled.
+    pub damage_scaled_for: Option<&'static str>,
+}
+
+/// One phase of an ability that changes over time.
+pub(crate) struct Stage {
+    /// Seconds after activation the phase begins.
+    pub start: f64,
+    /// How long it lasts; `None` when it lasts until the ability ends.
+    pub duration: Option<f64>,
+    /// Stat changes while it lasts: the value as shown, and the stat's name.
+    pub stats: Vec<(String, String)>,
+    /// Its effects beyond stat changes.
+    pub behaviours: Vec<String>,
 }
 
 pub(crate) struct Node {
@@ -196,7 +232,9 @@ fn available(row: &Row, mode: Mode) -> bool {
         && (field(row, "game_mode").is_empty() || field(row, "game_mode") == mode.key())
 }
 
-fn skill_labels(game: &Game, overlays: &[&Pack]) -> Result<Localization> {
+/// Skill names and descriptions. The player's enabled mods only fill in text the campaign
+/// packs leave blank, as some add the text for skills those packs only stub out.
+fn skill_labels(game: &Game, overlays: &[&Pack], mods: &[Pack]) -> Result<Localization> {
     let path = format!("text/db/{SKILLS}__.loc");
     let mut loc = localization(&game.pack, &path)
         .or_else(|_| localization(&open_pack(&game.local_en)?, &path))
@@ -216,7 +254,49 @@ fn skill_labels(game: &Game, overlays: &[&Pack]) -> Result<Localization> {
             );
         }
     }
+    for pack in mods {
+        let mut files: Vec<_> = pack
+            .files()
+            .keys()
+            .filter(|p| p.ends_with(".loc"))
+            .collect();
+        files.sort_unstable();
+        for path in files {
+            let Ok(text) = localization(pack, path) else {
+                continue;
+            };
+            for (key, value) in text {
+                if key.starts_with("character_skills_")
+                    && placeholder(&value).is_some()
+                    && loc.get(&key).is_none_or(|old| placeholder(old).is_none())
+                {
+                    loc.insert(key, value);
+                }
+            }
+        }
+    }
     Ok(loc)
+}
+
+/// A readable name for a skill with no text anywhere: its key without the
+/// `3k_main_skill_special_ability_fire_` style prefix.
+fn fallback_title(key: &str) -> String {
+    let mut rest = key
+        .strip_prefix("3k_")
+        .map_or(key, |r| r.split_once('_').map_or(r, |(_, r)| r));
+    for prefix in ["skill_", "special_ability_", "ability_"] {
+        rest = rest.strip_prefix(prefix).unwrap_or(rest);
+    }
+    for element in ["earth_", "fire_", "metal_", "water_", "wood_"] {
+        rest = rest.strip_prefix(element).unwrap_or(rest);
+    }
+    words(if rest.is_empty() { key } else { rest })
+}
+
+/// Text that says something, rather than a blank or "." stand-in.
+fn placeholder(text: &str) -> Option<&str> {
+    let text = text.trim();
+    (text.chars().any(char::is_alphanumeric)).then_some(text)
 }
 
 impl Game {
@@ -224,7 +304,13 @@ impl Game {
         let source = Sources::new(&self.pack, overlays.iter().copied());
         let names = self.relationship_labels(overlays.iter().copied())?;
         let recruits = super::historical_officers::catalog(&source, &names)?;
-        let labels = skill_labels(self, overlays)?;
+        // The player's own enabled mods, highest priority first.
+        let mods: Vec<Pack> = super::active_mods()
+            .iter()
+            .rev()
+            .filter_map(|path| open_pack(path).ok())
+            .collect();
+        let labels = skill_labels(self, overlays, &mods)?;
         let mut historical = BTreeMap::new();
         for row in source.effective(MODES, &["character_generation_template", "game_mode"])? {
             if let Some(officer) = recruits.get(field(&row, "character_generation_template")) {
@@ -271,7 +357,7 @@ impl Game {
                 .and_modify(|max: &mut i64| *max = (*max).max(level))
                 .or_insert(level);
         }
-        let skills: BTreeMap<_, _> = source
+        let mut skills: BTreeMap<_, _> = source
             .effective(SKILLS, &["key"])?
             .into_iter()
             .map(|r| {
@@ -279,9 +365,10 @@ impl Game {
                 let label = |column: &str| {
                     labels
                         .get(&format!("character_skills_{column}_{key}"))
-                        .filter(|value| !value.trim().is_empty())
-                        .cloned()
-                        .unwrap_or_else(|| field(&r, column).into())
+                        .and_then(|value| placeholder(value))
+                        .or_else(|| placeholder(field(&r, column)))
+                        .unwrap_or_default()
+                        .to_owned()
                 };
                 let title = label("localised_name");
                 let image = field(&r, "image_path");
@@ -295,8 +382,8 @@ impl Game {
                 (
                     key.to_owned(),
                     Skill {
-                        title: if title.trim().is_empty() {
-                            words(key)
+                        title: if title.is_empty() {
+                            fallback_title(key)
                         } else {
                             title
                         },
@@ -304,6 +391,7 @@ impl Game {
                         icon,
                         rank: r["unlocked_at_rank"].as_i64().unwrap_or_default(),
                         levels: levels.get(key).copied().unwrap_or(1).max(1),
+                        unique_to: None,
                     },
                 )
             })
@@ -324,6 +412,9 @@ impl Game {
             }
         }
         let mut presets = Vec::new();
+        // Whose skill trees each skill appears in: an officer's name, or `None` for a tree
+        // that isn't a historical officer's own.
+        let mut owners = BTreeMap::<String, BTreeSet<Option<String>>>::new();
         for row in source.effective(SETS, &["key"])? {
             let key = field(&row, "key");
             let donor = historical.get(key).copied();
@@ -352,6 +443,12 @@ impl Game {
                     .then_with(|| ai.total_cmp(&bi))
                     .then_with(|| a.key().cmp(b.key()))
             });
+            for node in &nodes {
+                owners
+                    .entry(node.skill().to_owned())
+                    .or_default()
+                    .insert(donor.map(|officer| officer.name.clone()));
+            }
             let links = links.remove(key).unwrap_or_default();
             presets.push(Preset {
                 row,
@@ -362,6 +459,13 @@ impl Game {
             });
         }
         presets.sort_by_cached_key(|preset| (preset.title.to_lowercase(), preset.key().to_owned()));
+        for (skill, owners) in owners {
+            if let [Some(officer)] = owners.into_iter().collect::<Vec<_>>().as_slice()
+                && let Some(skill) = skills.get_mut(&skill)
+            {
+                skill.unique_to = Some(officer.clone());
+            }
+        }
         let mut available_skills = std::array::from_fn(|_| BTreeSet::new());
         for mode in Mode::ALL {
             for preset in presets.iter().filter(|p| usable(p, mode)) {
@@ -373,8 +477,27 @@ impl Game {
                 );
             }
         }
-        let abilities = self.abilities(&source, overlays)?;
-        let effects = self.skill_effects(&source, overlays, &abilities)?;
+        // Battle abilities as the player's game runs them: the player's own enabled mods,
+        // such as hero rebalances, change their numbers on top of the campaign packs.
+        let ability_packs: Vec<&Pack> = overlays.iter().copied().chain(&mods).collect();
+        let ability_source =
+            Sources::new(&self.pack, ability_packs.iter().copied()).as_the_game_loads();
+        let abilities = self.abilities(&ability_source, &ability_packs)?;
+        let mut effects = self.skill_effects(&source, overlays, &abilities)?;
+        // Skills the campaign packs leave without effects, but an enabled mod fills in.
+        let stubs: BTreeSet<&str> = skills
+            .keys()
+            .filter(|key| !effects.keys().any(|(skill, _)| skill == *key))
+            .map(String::as_str)
+            .collect();
+        if !stubs.is_empty() && !mods.is_empty() {
+            let modded = self.skill_effects(&ability_source, &ability_packs, &abilities)?;
+            effects.extend(
+                modded
+                    .into_iter()
+                    .filter(|((skill, _), _)| stubs.contains(skill.as_str())),
+            );
+        }
         Ok(SkillCatalog {
             presets,
             skills,
@@ -583,6 +706,234 @@ impl Game {
                     .push(label);
             }
         }
+        let projectiles: BTreeMap<String, Row> = source
+            .effective("projectiles", &["key"])?
+            .into_iter()
+            .map(|row| (field(&row, "key").to_owned(), row))
+            .collect();
+        let explosions: BTreeMap<String, Row> = source
+            .effective("projectiles_explosions", &["key"])?
+            .into_iter()
+            .map(|row| (field(&row, "key").to_owned(), row))
+            .collect();
+        let vortexes: BTreeMap<String, Row> = source
+            .effective("battle_vortexs", &["vortex_key"])?
+            .into_iter()
+            .map(|row| (field(&row, "vortex_key").to_owned(), row))
+            .collect();
+        let bombardments: BTreeMap<String, Row> = source
+            .effective("projectile_bombardments", &["bombardment_key"])?
+            .into_iter()
+            .map(|row| (field(&row, "bombardment_key").to_owned(), row))
+            .collect();
+        let mut attributes = BTreeMap::<String, Vec<String>>::new();
+        for row in source.effective(
+            "special_ability_phase_attribute_effects",
+            &["phase", "attribute"],
+        )? {
+            attributes
+                .entry(field(&row, "phase").to_owned())
+                .or_default()
+                .push(attribute_label(field(&row, "attribute")));
+        }
+        // The game scales ability damage by the unit size the player battles at.
+        let scaling: BTreeMap<String, f64> = source
+            .effective("_kv_unit_ability_scaling_rules", &["key"])
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|row| Some((field(&row, "key").to_owned(), row["value"].as_f64()?)))
+            .collect();
+        let (scale, scaled_for) = super::unit_size()
+            .and_then(|size| {
+                let (key, name) = [
+                    ("direct_damage_small", "Small"),
+                    ("direct_damage_medium", "Medium"),
+                    ("direct_damage_large", "Large"),
+                    ("direct_damage_ultra", "Ultra"),
+                    ("direct_damage_extreme", "Extreme"),
+                ]
+                .get(usize::from(size))?;
+                Some((*scaling.get(*key)?, *name))
+            })
+            .map_or((1., None), |(scale, name)| (scale, Some(name)));
+        let scaled = |damage: f64| (damage * scale).round();
+        fn add(lines: &mut Vec<String>, line: String) {
+            if !lines.contains(&line) {
+                lines.push(line);
+            }
+        }
+        // A phase's stat changes, and what else it does, with `suffix` after each stat.
+        let phase_effects = |phase: &str,
+                             suffix: &str,
+                             lines: &mut Vec<(String, String)>,
+                             behaviours: &mut Vec<String>| {
+            for stat in stats.get(phase).into_iter().flatten() {
+                let name = field(stat, "stat");
+                let value = stat["value"].as_f64().unwrap_or_default();
+                let shown = if field(stat, "how") == "mult" {
+                    format!("{:+}%", ((value - 1.) * 100.).round())
+                } else if matches!(
+                    name,
+                    "stat_melee_defence" | "stat_melee_defence_base" | "stat_shield_defence"
+                ) {
+                    // Melee evasion is a chance, which the game shows in percent.
+                    format!("{value:+}%")
+                } else {
+                    format!("{value:+}")
+                };
+                let label = text(format!("unit_stat_localisations_onscreen_name_{name}"))
+                    .unwrap_or_else(|| {
+                        words(
+                            name.trim_start_matches("scalar_")
+                                .trim_start_matches("stat_"),
+                        )
+                    });
+                lines.push((shown, format!("{label}{suffix}")));
+            }
+            for label in attributes.get(phase).into_iter().flatten() {
+                add(behaviours, format!("{label}{suffix}"));
+            }
+            let Some(phase) = phase_rows.get(phase) else {
+                return;
+            };
+            let every = phase["hp_change_frequency"]
+                .as_f64()
+                .filter(|t| *t > 0.)
+                .map(|t| format!(" every {t}s"))
+                .unwrap_or_default();
+            for (column, line) in [
+                ("unbreakable", "Unbreakable"),
+                ("freeze_fatigue", "Does not tire"),
+                ("cant_move", "Cannot move"),
+                ("resurrect", "Revives fallen soldiers"),
+            ] {
+                if phase[column].as_bool() == Some(true) {
+                    add(behaviours, format!("{line}{suffix}"));
+                }
+            }
+            if let Some(heal) = phase["heal_amount"].as_i64().filter(|n| *n > 0) {
+                add(behaviours, format!("Heals {heal} HP{every}{suffix}"));
+            }
+            if let Some(damage) = phase["damage_amount"].as_i64().filter(|n| *n > 0) {
+                add(behaviours, format!("Deals {damage} damage{every}{suffix}"));
+            }
+            if let Some(change) = phase["ability_recharge_change"]
+                .as_f64()
+                .filter(|n| *n != 0.)
+            {
+                add(behaviours, format!("Ability cooldowns {change:+}s{suffix}"));
+            }
+            if let Some(ratio) = phase["fatigue_change_ratio"].as_f64().filter(|n| *n != 0.) {
+                let line = if ratio < 0. {
+                    "Recovers from fatigue"
+                } else {
+                    "Tires faster"
+                };
+                add(behaviours, format!("{line}{suffix}"));
+            }
+            if phase["imbue_ignition"].as_i64().is_some_and(|n| n > 0) {
+                add(behaviours, "Attacks set targets on fire".to_owned());
+            }
+            let contact = field(phase, "imbue_contact");
+            if !contact.is_empty() {
+                add(behaviours, format!("Attacks inflict {}", words(contact)));
+            }
+        };
+        // What a fired projectile does: its damage, explosion, and effects on hit. `volleys`
+        // counts projectiles fired together, as a bombardment drops many at once.
+        let projectile_effects = |projectile: &Row,
+                                  volleys: i64,
+                                  lines: &mut Vec<(String, String)>,
+                                  behaviours: &mut Vec<String>| {
+            let damage = projectile["damage"].as_i64().unwrap_or_default();
+            let piercing = projectile["ap_damage"].as_i64().unwrap_or_default();
+            if damage + piercing > 0 {
+                let count = volleys
+                    * projectile["projectile_number"].as_i64().unwrap_or(1).max(1)
+                    * projectile["shots_per_volley"].as_i64().unwrap_or(1).max(1);
+                let times = if count > 1 {
+                    format!(" × {count}")
+                } else {
+                    String::new()
+                };
+                lines.push((
+                    format!("{}{times}", damage + piercing),
+                    format!("Projectile damage ({piercing} armour-piercing)"),
+                ));
+            }
+            let explosion = explosions.get(field(projectile, "explosion_type"));
+            if let Some(explosion) = explosion {
+                let damage = scaled(explosion["detonation_damage"].as_f64().unwrap_or_default());
+                let piercing = scaled(
+                    explosion["detonation_damage_ap"]
+                        .as_f64()
+                        .unwrap_or_default(),
+                );
+                if damage + piercing > 0. {
+                    let radius = explosion["detonation_radius"].as_f64().unwrap_or_default();
+                    lines.push((
+                        format!("{}", damage + piercing),
+                        format!("Explosion damage ({piercing} armour-piercing), {radius}m radius"),
+                    ));
+                }
+                let contact = field(explosion, "contact_phase_effect");
+                if !contact.is_empty() {
+                    phase_effects(contact, " on hit", lines, behaviours);
+                }
+            }
+            let ignites = projectile["ignition_amount"].as_f64().unwrap_or_default() > 0.
+                || explosion
+                    .is_some_and(|e| e["ignition_amount"].as_f64().unwrap_or_default() > 0.);
+            if ignites {
+                add(behaviours, "Sets targets on fire".to_owned());
+            }
+            let contact = field(projectile, "contact_stat_effect");
+            if !contact.is_empty() {
+                phase_effects(contact, " on hit", lines, behaviours);
+            }
+            let deployable = field(projectile, "spawn_deployable_on_impact");
+            if !deployable.is_empty() {
+                let name = deployable
+                    .rsplit_once("deployable_")
+                    .map_or(deployable, |(_, name)| name);
+                add(
+                    behaviours,
+                    format!("Leaves {} where it lands", words(name).to_lowercase()),
+                );
+            }
+        };
+        // An area effect such as a shockwave: its damage, size, and what it does to those
+        // caught in it.
+        let vortex_effects =
+            |vortex: &Row, lines: &mut Vec<(String, String)>, behaviours: &mut Vec<String>| {
+                let damage = scaled(vortex["damage"].as_f64().unwrap_or_default());
+                let piercing = scaled(vortex["damage_ap"].as_f64().unwrap_or_default());
+                let radius = vortex["goal_radius"].as_f64().unwrap_or_default();
+                let count = vortex["num_vortexes"].as_i64().unwrap_or(1).max(1);
+                if damage + piercing > 0. {
+                    let times = if count > 1 {
+                        format!(" × {count}")
+                    } else {
+                        String::new()
+                    };
+                    lines.push((
+                        format!("{}{times}", damage + piercing),
+                        format!("Area damage ({piercing} armour-piercing), {radius}m radius"),
+                    ));
+                } else if radius > 0. && !field(vortex, "contact_effect").is_empty() {
+                    let duration = vortex["duration"].as_f64().unwrap_or_default();
+                    let lasting = if duration > 1. {
+                        format!(" for {duration}s")
+                    } else {
+                        String::new()
+                    };
+                    add(behaviours, format!("Creates a {radius}m area{lasting}"));
+                }
+                let contact = field(vortex, "contact_effect");
+                if !contact.is_empty() {
+                    phase_effects(contact, " in the area", lines, behaviours);
+                }
+            };
         let mut abilities = BTreeMap::new();
         for row in source.effective("unit_abilities", &["key"])? {
             let key = field(&row, "key");
@@ -596,33 +947,110 @@ impl Game {
             let mut order = phases.remove(key).unwrap_or_default();
             order.sort();
             let mut lines = Vec::new();
+            let mut behaviours = Vec::new();
+            let mut affects_allies = false;
+            let mut affects_enemies = false;
+            let mut stages = Vec::new();
+            let mut start = 0.;
             for (_, phase) in &order {
-                for stat in stats.get(phase).into_iter().flatten() {
-                    let name = field(stat, "stat");
-                    let value = stat["value"].as_f64().unwrap_or_default();
-                    let shown = if field(stat, "how") == "mult" {
-                        format!("{:+}%", ((value - 1.) * 100.).round())
-                    } else {
-                        format!("{value:+}")
-                    };
-                    let label = text(format!("unit_stat_localisations_onscreen_name_{name}"))
-                        .unwrap_or_else(|| {
-                            words(
-                                name.trim_start_matches("scalar_")
-                                    .trim_start_matches("stat_"),
-                            )
-                        });
-                    lines.push((shown, label));
+                let row = phase_rows.get(phase);
+                if let Some(row) = row {
+                    affects_allies |= row["affects_allies"].as_bool() == Some(true);
+                    affects_enemies |= row["affects_enemies"].as_bool() == Some(true);
                 }
+                if order.len() == 1 {
+                    phase_effects(phase, "", &mut lines, &mut behaviours);
+                    continue;
+                }
+                // Phases run one after another, each replacing the last.
+                let mut stage = Stage {
+                    start,
+                    duration: row
+                        .and_then(|row| row["duration"].as_f64())
+                        .filter(|t| *t > 0.),
+                    stats: Vec::new(),
+                    behaviours: Vec::new(),
+                };
+                phase_effects(phase, "", &mut stage.stats, &mut stage.behaviours);
+                start += stage.duration.unwrap_or_default();
+                stages.push(stage);
+            }
+            // A last phase with no length of its own runs until the ability ends.
+            if let Some(last) = stages.last_mut()
+                && last.duration.is_none()
+                && let Some(total) = special
+                    .and_then(|s| s["active_time"].as_f64())
+                    .filter(|t| *t > last.start)
+            {
+                last.duration = Some(total - last.start);
+            }
+            if let Some(special) = special {
+                // Hero attacks such as Rage of Lü Bu hit everyone around them.
+                if let Some(power) = special["splash_attack_damage"].as_f64().filter(|n| *n > 0.) {
+                    lines.push((scaled(power).to_string(), "Splash attack power".to_owned()));
+                }
+                if let Some(cost) = special["hp_cost"].as_i64().filter(|n| *n > 0) {
+                    let cost = if special["hp_cost_is_percentage"].as_bool() == Some(true) {
+                        format!("{cost}% of own health")
+                    } else {
+                        format!("{cost} of own health")
+                    };
+                    add(&mut behaviours, format!("Costs {cost}"));
+                }
+                if let Some(chance) = special["miscast_chance"].as_f64().filter(|n| *n > 0.) {
+                    add(&mut behaviours, format!("{chance}% chance to miscast"));
+                }
+            }
+            // Attack abilities do their work through a projectile, a barrage of them, or an
+            // area effect.
+            if let Some(special) = special {
+                if let Some(projectile) = projectiles.get(field(special, "activated_projectile")) {
+                    projectile_effects(projectile, 1, &mut lines, &mut behaviours);
+                }
+                if let Some(bombardment) = bombardments.get(field(special, "bombardment"))
+                    && let Some(projectile) = projectiles.get(field(bombardment, "projectile_type"))
+                {
+                    let count = bombardment["num_projectiles"].as_i64().unwrap_or(1).max(1);
+                    projectile_effects(projectile, count, &mut lines, &mut behaviours);
+                }
+                if let Some(vortex) = vortexes.get(field(special, "vortex")) {
+                    vortex_effects(vortex, &mut lines, &mut behaviours);
+                }
+            }
+            let damage_scaled_for = scaled_for.filter(|_| {
+                scale != 1.
+                    && lines.iter().any(|(_, label)| {
+                        label == "Splash attack power"
+                            || label.starts_with("Area damage")
+                            || label.starts_with("Explosion damage")
+                    })
+            });
+            let mut affects = Vec::new();
+            if special.is_some_and(|s| s["affect_self"].as_bool() == Some(true)) {
+                affects.push("Self");
+            }
+            if affects_allies {
+                affects.push("Allies");
+            }
+            if affects_enemies {
+                affects.push("Enemies");
             }
             let duration = special
                 .and_then(|s| s["active_time"].as_f64())
                 .filter(|t| *t > 0.)
                 .or_else(|| {
-                    order
-                        .first()
-                        .and_then(|(_, phase)| phase_rows.get(phase))
-                        .and_then(|p| p["duration"].as_f64())
+                    // A single phase's length, or all the phases' together when each has one.
+                    let lengths: Option<Vec<f64>> = order
+                        .iter()
+                        .map(|(_, phase)| {
+                            phase_rows
+                                .get(phase)
+                                .and_then(|p| p["duration"].as_f64())
+                                .filter(|t| *t > 0.)
+                        })
+                        .collect();
+                    lengths
+                        .map(|lengths| lengths.iter().sum())
                         .filter(|t| *t > 0.)
                 });
             abilities.insert(
@@ -645,11 +1073,74 @@ impl Game {
                     passive: special
                         .and_then(|s| s["passive"].as_bool())
                         .unwrap_or(false),
+                    description: text(format!("unit_abilities_tooltip_text_{key}")),
+                    effect_range: special
+                        .and_then(|s| s["effect_range"].as_f64())
+                        .filter(|r| *r > 0.),
+                    cast_range: special
+                        .and_then(|s| s["target_intercept_range"].as_f64())
+                        .filter(|r| *r > 0.),
+                    targets: special
+                        .map(|s| {
+                            [
+                                ("target_self", "Self"),
+                                ("target_friends", "Allies"),
+                                ("target_enemies", "Enemies"),
+                                ("target_ground", "Ground"),
+                            ]
+                            .into_iter()
+                            .filter(|(column, _)| s[*column].as_bool() == Some(true))
+                            .map(|(_, label)| label)
+                            .collect()
+                        })
+                        .unwrap_or_default(),
+                    // A negative count means every unit in range, which only says something
+                    // when the ability reaches that side over an area.
+                    affected: (
+                        special
+                            .and_then(|s| s["num_effected_friendly_units"].as_i64())
+                            .filter(|n| *n > 0 || (*n < 0 && affects_allies)),
+                        special
+                            .and_then(|s| s["num_effected_enemy_units"].as_i64())
+                            .filter(|n| *n > 0 || (*n < 0 && affects_enemies)),
+                    ),
+                    affects,
+                    behaviours,
+                    stages,
+                    damage_scaled_for,
                 },
             );
         }
         Ok(abilities)
     }
+}
+
+/// A battle attribute an ability grants, in plain words.
+fn attribute_label(attribute: &str) -> String {
+    match attribute {
+        "berserk_forced" => "Goes berserk",
+        "cant_run" => "Cannot run",
+        "causes_fear" => "Causes fear",
+        "causes_terror" => "Causes terror",
+        "charge_negation_vs_large" => "Stops cavalry charges",
+        "charge_reflector" => "Braced against charges",
+        "charge_reflector_vs_large" => "Braced against cavalry charges",
+        "disciplined" => "Disciplined",
+        "fatigue_immune" => "Immune to fatigue",
+        "hidden_by_ability" => "Hidden from the enemy",
+        "ignore_forest_penalties" => "No forest penalties",
+        "ignore_ground_move_mod" => "Ignores terrain slowdown",
+        "immune_to_psychology" => "Immune to morale effects",
+        "invincible" => "Invincible",
+        "mighty_knockback" => "Knocks enemies back",
+        "snipe" => "Stays hidden while shooting",
+        "stalk" => "Moves while hidden",
+        "unbreakable" => "Unbreakable",
+        "unruly" => "Unruly",
+        "unspottable" => "Cannot be spotted",
+        other => return words(other),
+    }
+    .to_owned()
 }
 
 /// The last pack (overlays win) that holds `path`, with its index.
@@ -899,6 +1390,7 @@ mod tests {
                         icon: None,
                         rank,
                         levels: 1,
+                        unique_to: None,
                     },
                 )
             })

@@ -320,6 +320,7 @@ impl Editor {
                     editor,
                     node: key.clone(),
                     picker,
+                    candidate: None,
                 }
                 .builder(),
             )
@@ -405,35 +406,65 @@ fn connector(from: (f32, f32), to: (f32, f32), size: f32, colour: u32) -> Div {
 /// The game-style card for a skill: its icon and name, each effect with its icon, and the
 /// skill's description.
 #[derive(Clone)]
-struct SkillCard {
+pub(super) struct SkillCard {
     editor: WeakEntity<Editor>,
     node: String,
     picker: bool,
+    /// A skill other than the slot's own, as previewed from the picker.
+    candidate: Option<String>,
 }
 
 impl SkillCard {
-    fn builder(self) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
+    /// The card for `skill` placed in the picker's slot `node`.
+    pub(super) fn candidate(editor: WeakEntity<Editor>, node: &str, skill: &str) -> Self {
+        Self {
+            editor,
+            node: node.to_owned(),
+            picker: true,
+            candidate: Some(skill.to_owned()),
+        }
+    }
+
+    /// Shows the slot's chosen skill as it stands, not as a replacement preview.
+    pub(super) fn current(mut self) -> Self {
+        self.candidate = None;
+        self
+    }
+
+    pub(super) fn builder(self) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
         move |_, cx| cx.new(|_| self.clone()).into()
     }
 }
 
 impl Render for SkillCard {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(editor) = self.editor.upgrade() else {
             return col();
         };
-        skill_details(editor.read(cx), &self.node, None, self.picker, false)
+        // The window's width in the default pixels card widths are given in.
+        let room = f32::from(window.viewport_size().width) / f32::from(window.rem_size()) * 16.;
+        skill_details(
+            editor.read(cx),
+            &self.node,
+            self.candidate.as_deref(),
+            self.picker,
+            false,
+            Some(room),
+        )
     }
 }
 
 /// The skill in a tree slot as the game shows it: the skill's card, then a card for each
 /// battle ability it grants. `wide` fills the container instead of a hover card's width.
+/// `room` is the window's width in default pixels, for a hover card: an ability that
+/// changes over time widens its card, and the cards sit side by side when they fit.
 pub(super) fn skill_details(
     editor: &Editor,
     node_key: &str,
     candidate: Option<&str>,
     picker: bool,
     wide: bool,
+    room: Option<f32>,
 ) -> Div {
     let cards = col().gap_2();
     let card = super::hover_card::frame().gap_3();
@@ -502,16 +533,6 @@ pub(super) fn skill_details(
         if skill.rank > 0 {
             requirements.push(format!("Requires rank {}", skill.rank + 1));
         }
-        let status = if candidate.is_some() {
-            Some("Replacement preview")
-        } else {
-            match (starting_points > 0, node.skill() != current) {
-                (true, false) => Some("Starting skill"),
-                (true, true) => Some("Starting skill · swapped in"),
-                (false, true) => Some("Swapped in"),
-                (false, false) => None,
-            }
-        };
         let card = card
             .child(
                 row_ui()
@@ -537,7 +558,11 @@ pub(super) fn skill_details(
                                     .font_weight(gpui::FontWeight::BOLD)
                                     .text_color(rgb(PAPER)),
                             )
-                            .when_some(status, |title, status| title.child(caption(status))),
+                            .when_some(skill.unique_to.as_deref(), |title, officer| {
+                                title.child(
+                                    caption(format!("Unique to {officer}")).text_color(rgb(GOLD)),
+                                )
+                            }),
                     ),
             )
             .children(requirements.into_iter().map(caption))
@@ -558,17 +583,45 @@ pub(super) fn skill_details(
                     ),
                 )
             });
+        // Phases of an ability that changes over time sit two to a row in a hover card,
+        // so a long one stays on screen.
+        let stage_columns = if !wide && abilities.iter().any(|a| a.stages.len() > 1) {
+            2
+        } else {
+            1
+        };
+        let side_by_side = stage_columns > 1
+            && room.is_some_and(|room| room >= 380. + ability_card_width(stage_columns) + 48.);
+        let cards = if side_by_side {
+            row_ui().gap_2().items_start()
+        } else {
+            cards
+        };
         cards.child(card).children(
-            abilities
-                .into_iter()
-                .map(|ability| ability_card(editor, ability, wide)),
+            abilities.into_iter().map(|ability| {
+                ability_card(editor, ability, &skill.description, wide, stage_columns)
+            }),
         )
     }
 }
 
 /// The game's ability card: icon, name and type, when it can be used, its stat changes,
 /// and its duration and cooldown.
-fn ability_card(editor: &Editor, ability: &crate::game::skills::Ability, wide: bool) -> Div {
+/// `skill_description` is the granting skill's own text, which the card leaves out when the
+/// ability says the same. Phases of an ability that changes over time lay out in
+/// `stage_columns` columns, and a hover card widens to hold them.
+/// A hover ability card's width in default pixels: wider for each extra column of phases.
+fn ability_card_width(stage_columns: u16) -> f32 {
+    380. + 320. * f32::from(stage_columns.max(1) - 1)
+}
+
+fn ability_card(
+    editor: &Editor,
+    ability: &crate::game::skills::Ability,
+    skill_description: &str,
+    wide: bool,
+    stage_columns: u16,
+) -> Div {
     let icon = ability
         .icon
         .as_ref()
@@ -586,6 +639,34 @@ fn ability_card(editor: &Editor, ability: &crate::game::skills::Ability, wide: b
             )
             .child(super::body(label).text_color(rgb(PAPER)))
     };
+    let metres = |value: f64| format!("{}m", (value * 10.).round() / 10.);
+    let mut reach = Vec::new();
+    if let Some(range) = ability.cast_range {
+        reach.push((metres(range), "Target range".to_owned()));
+    }
+    if let Some(range) = ability.effect_range {
+        reach.push((metres(range), "Effect range".to_owned()));
+    }
+    let count = |units: i64| {
+        if units < 0 {
+            "All".to_owned()
+        } else {
+            units.to_string()
+        }
+    };
+    if let Some(units) = ability.affected.0 {
+        reach.push((count(units), "Allied units affected".to_owned()));
+    }
+    if let Some(units) = ability.affected.1 {
+        reach.push((count(units), "Enemy units affected".to_owned()));
+    }
+    let mut aims = Vec::new();
+    if !ability.targets.is_empty() {
+        aims.push(format!("Targets: {}", ability.targets.join(", ")));
+    }
+    if !ability.affects.is_empty() {
+        aims.push(format!("Affects: {}", ability.affects.join(", ")));
+    }
     let mut timing = Vec::new();
     if let Some(duration) = ability.duration {
         timing.push((format!("{duration}s"), "Duration".to_owned()));
@@ -596,11 +677,13 @@ fn ability_card(editor: &Editor, ability: &crate::game::skills::Ability, wide: b
     if let Some(uses) = ability.uses {
         timing.push((uses.to_string(), "Uses per battle".to_owned()));
     }
+    // A passive ability with limited uses fires on its own when its moment comes.
+    let automatic = ability.passive && ability.uses.is_some();
     let frame = super::hover_card::frame();
     if wide {
         frame.w_full()
     } else {
-        frame.w(ui_length(380.))
+        frame.w(ui_length(ability_card_width(stage_columns)))
     }
     .gap_3()
     .child(
@@ -625,8 +708,24 @@ fn ability_card(editor: &Editor, ability: &crate::game::skills::Ability, wide: b
                     )
                     .when(!ability.kind.is_empty(), |title| {
                         title.child(super::body(ability.kind.clone()).text_color(rgb(PAPER)))
+                    })
+                    .when(automatic, |title| {
+                        title.child(caption("Activates automatically"))
                     }),
             ),
+    )
+    .when_some(
+        ability
+            .description
+            .as_deref()
+            .filter(|text| !text.trim().is_empty() && text.trim() != skill_description.trim()),
+        |card, text| {
+            card.child(
+                super::hover_card::description(text)
+                    .italic()
+                    .text_color(rgb(DESCRIPTION)),
+            )
+        },
     )
     .when(!ability.conditions.is_empty(), |card| {
         card.child(
@@ -645,9 +744,10 @@ fn ability_card(editor: &Editor, ability: &crate::game::skills::Ability, wide: b
                 ),
         )
     })
-    .when(!ability.stats.is_empty(), |card| {
-        card.child(divider())
-            .child(
+    .when(
+        !ability.stats.is_empty() || !ability.behaviours.is_empty(),
+        |card| {
+            card.child(divider()).child(
                 col()
                     .gap_1()
                     .children(ability.stats.iter().map(|(value, label)| {
@@ -657,8 +757,83 @@ fn ability_card(editor: &Editor, ability: &crate::game::skills::Ability, wide: b
                             PAPER
                         };
                         figure(value.clone(), label.clone(), tone)
-                    })),
+                    }))
+                    .children(
+                        ability
+                            .behaviours
+                            .iter()
+                            .map(|line| figure("✓".to_owned(), line.clone(), PAPER)),
+                    ),
             )
+        },
+    )
+    .when(!reach.is_empty() || !aims.is_empty(), |card| {
+        card.child(divider()).child(
+            col()
+                .gap_1()
+                .children(
+                    aims.into_iter()
+                        .map(|line| super::body(line).text_color(rgb(PAPER))),
+                )
+                .children(
+                    reach
+                        .into_iter()
+                        .map(|(value, label)| figure(value, label, PAPER)),
+                ),
+        )
+    })
+    .when(!ability.stages.is_empty(), |card| {
+        let seconds = |t: f64| format!("{}s", (t * 10.).round() / 10.);
+        let stages = ability.stages.iter().map(|stage| {
+            let when = match stage.duration {
+                Some(length) if stage.start == 0. => format!("First {}", seconds(length)),
+                Some(length) => {
+                    format!("{}–{}", seconds(stage.start), seconds(stage.start + length))
+                }
+                None if stage.start == 0. => "Throughout".to_owned(),
+                None => format!("From {} on", seconds(stage.start)),
+            };
+            col()
+                .gap_1()
+                .child(caption(when).text_color(rgb(GOLD)))
+                .children(stage.stats.iter().map(|(value, label)| {
+                    let tone = if value.starts_with('-') {
+                        0xd05a4e
+                    } else {
+                        PAPER
+                    };
+                    figure(value.clone(), label.clone(), tone)
+                }))
+                .children(
+                    stage
+                        .behaviours
+                        .iter()
+                        .map(|line| figure("✓".to_owned(), line.clone(), PAPER)),
+                )
+        });
+        card.child(divider()).child(
+            col()
+                .gap_2()
+                .child(
+                    super::body("Changes over time:")
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(rgb(PAPER)),
+                )
+                .child(
+                    div()
+                        .grid()
+                        .grid_cols(stage_columns)
+                        .gap_x_4()
+                        .gap_y_2()
+                        .items_start()
+                        .children(stages),
+                ),
+        )
+    })
+    .when_some(ability.damage_scaled_for, |card, size| {
+        card.child(caption(format!(
+            "Damage at {size} unit size, as set in the game's options"
+        )))
     })
     .when(!timing.is_empty(), |card| {
         card.child(divider()).child(

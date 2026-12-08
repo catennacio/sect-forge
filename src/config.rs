@@ -361,6 +361,9 @@ pub struct Config {
     pub variant: Variant,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub warlord: Option<String>,
+    /// The faction's treasury on the first turn; `None` keeps the game's own amount.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starting_gold: Option<u32>,
 }
 
 /// A project file, current or from before the founder was stored as an officer, when
@@ -411,6 +414,8 @@ struct ConfigFile {
     variant: Variant,
     #[serde(default)]
     warlord: Option<String>,
+    #[serde(default)]
+    starting_gold: Option<u32>,
 }
 
 impl From<ConfigFile> for Config {
@@ -447,6 +452,7 @@ impl From<ConfigFile> for Config {
             expanded_compat: file.expanded_compat,
             variant: file.variant,
             warlord: file.warlord,
+            starting_gold: file.starting_gold,
         }
     }
 }
@@ -497,6 +503,7 @@ impl Default for Config {
             expanded_compat: false,
             variant: Variant::Sect,
             warlord: None,
+            starting_gold: None,
         }
     }
 }
@@ -636,7 +643,7 @@ impl Config {
 
     pub(crate) fn character_family(&self) -> WarlordFamily {
         self.warlord()
-            .map(|entry| entry.family)
+            .map(|entry| entry.family.culture())
             .unwrap_or(if self.variant == Variant::Cult {
                 WarlordFamily::Bandit
             } else {
@@ -813,7 +820,7 @@ impl Config {
         self.faction_key = Some(key);
         ensure!(
             self.variant != Variant::Warlord || self.warlord().is_some(),
-            "Choose a 190 CE warlord playstyle."
+            "Choose a warlord playstyle."
         );
         ensure!(
             ART_SET.is_match(&self.founder.art_set),
@@ -888,7 +895,13 @@ pub enum WarlordFamily {
     Bandit,
     YellowTurban,
     Nanman,
+    /// Leaders playable only in the 194 CE campaign, such as Lü Bu, brought to 190 CE.
+    #[serde(rename = "194")]
+    Start194,
 }
+
+/// The 194 CE campaign, where the [`WarlordFamily::Start194`] leaders have their entries.
+pub const CAMPAIGN_194: &str = "3k_dlc05_start_pos";
 
 impl WarlordFamily {
     pub fn label(self) -> &'static str {
@@ -897,6 +910,24 @@ impl WarlordFamily {
             Self::Bandit => "Bandit",
             Self::YellowTurban => "Yellow Turban",
             Self::Nanman => "Nanman",
+            Self::Start194 => "194",
+        }
+    }
+
+    /// The family whose culture rules the faction's characters follow. The 194 CE
+    /// leaders are Han Chinese, so their characters follow Han rules.
+    pub fn culture(self) -> Self {
+        match self {
+            Self::Start194 => Self::Han,
+            family => family,
+        }
+    }
+
+    /// The campaign whose start data describes this family's leaders.
+    pub fn source_campaign(self) -> &'static str {
+        match self {
+            Self::Start194 => CAMPAIGN_194,
+            _ => CAMPAIGN,
         }
     }
 }

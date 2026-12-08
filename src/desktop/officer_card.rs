@@ -107,6 +107,8 @@ impl Editor {
         let age = o
             .age
             .map_or_else(|| "Random age".to_owned(), |age| format!("Age {age}"));
+        // Stretched by the card row to the right column's height; the portrait takes
+        // whatever the class and age lines leave.
         let portrait_column = col()
             .w(ui_length(136.))
             .flex_shrink_0()
@@ -158,7 +160,7 @@ impl Editor {
             .child(self.equipment_list(o, scope, cx));
         panel()
             .id(SharedString::from(format!("{scope}-card")))
-            .py_2()
+            .py_4()
             .px_3()
             .when(founder, |card| {
                 card.border_3().border_color(rgb(GOLD)).bg(rgb(0x2a2418))
@@ -178,7 +180,9 @@ impl Editor {
                     )
             })
             .child(
-                row_ui().items_start().gap_2().child(portrait_column).child(
+                // Default stretch alignment gives the portrait column the right column's height; the
+                // gap matches the one between Attributes, Traits and Equipment.
+                row_ui().gap_10().child(portrait_column).child(
                     col()
                         .flex_1()
                         .min_w_0()
@@ -241,20 +245,25 @@ impl Editor {
             .assigned_portrait(&officer.character)
             .and_then(|(portrait, gallery)| gallery.image(portrait, armour));
         let factor = self.text_size.factor();
-        // No frame, like the character sheet's portrait.
+        // No frame, like the character sheet's portrait. It grows to fill the card's
+        // height, scaling the whole art down to fit. The art is placed absolutely so its
+        // natural size never makes the card taller than the right column, and clipped so
+        // it can never spill out of the card.
         gpui::div()
             .id(SharedString::from(format!("{scope}-portrait")))
-            .w(px(120. * factor))
-            .h(px(150. * factor))
-            .flex_shrink_0()
+            .relative()
+            .overflow_hidden()
+            .w_full()
+            .min_h(px(150. * factor))
+            .flex_1()
             .flex()
             .flex_col()
             .child(match art {
-                Some(art) => gpui::div().size_full().flex().child(super::picture(
-                    Some(art),
-                    "◇",
-                    gpui::ObjectFit::Contain,
-                )),
+                Some(art) => gpui::div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .child(super::picture(Some(art), "◇", gpui::ObjectFit::Contain)),
                 None => col()
                     .size_full()
                     .items_center()

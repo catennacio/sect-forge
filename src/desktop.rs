@@ -82,6 +82,8 @@ const LINE: u32 = 0x373f33;
 const PAPER: u32 = 0xf0e8d6;
 const MUTED: u32 = 0xb2b4a4;
 const GOLD: u32 = 0xe2bd79;
+/// The most the Starting gold field accepts.
+const MAX_STARTING_GOLD: u32 = 1_000_000_000;
 const GOLD_HOVER: u32 = 0xf1ce8e;
 const JADE: u32 = 0xa5bf91;
 const CINNABAR: u32 = 0xeb967e;
@@ -335,6 +337,8 @@ struct Editor {
     /// The popup's size once the user has resized it, and the drag in progress
     /// (pointer and size when it started).
     popup_size: Option<gpui::Size<Pixels>>,
+    /// The same for the skill tree popup, which opens as large as the window allows.
+    skill_popup_size: Option<gpui::Size<Pixels>>,
     popup_drag: Option<(Point<Pixels>, gpui::Size<Pixels>)>,
     /// The project as it was when the popup opened, then after each change made in it
     /// (serialized for comparison), so Undo can step back through them. A portrait can
@@ -392,6 +396,8 @@ struct Editor {
     motion: usize,
     /// The faction name, then the primary and secondary colours.
     fields: [Entity<InputState>; 3],
+    /// The faction's starting treasury; empty keeps the game's own amount.
+    gold_field: Entity<InputState>,
     colour_pickers: [Entity<ColorPickerState>; 2],
     officer_editor: Option<founder_options::OfficerEditor>,
     court_view: CourtView,
@@ -475,6 +481,15 @@ impl Editor {
             config.secondary_colour.as_str(),
         ]
         .map(|value| cx.new(|cx| InputState::new(window, cx).default_value(value.to_owned())));
+        let gold_field = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Game default")
+                .default_value(
+                    config
+                        .starting_gold
+                        .map_or_else(String::new, |gold| gold.to_string()),
+                )
+        });
         let colour_pickers = [&config.primary_colour, &config.secondary_colour].map(|hex| {
             cx.new(|cx| ColorPickerState::new(window, cx).default_value(rgb(colour(hex, LINE))))
         });
@@ -520,6 +535,32 @@ impl Editor {
                 },
             ));
         }
+        subscriptions.push(cx.subscribe_in(
+            &gold_field,
+            window,
+            |editor, input, event: &InputEvent, window, cx| {
+                if !matches!(event, InputEvent::Change) {
+                    return;
+                }
+                let value = input.read(cx).value().to_string();
+                let digits: String = value.chars().filter(char::is_ascii_digit).collect();
+                if digits != value {
+                    input.update(cx, |input, cx| input.set_value(digits.clone(), window, cx));
+                }
+                // Too many digits for the treasury: hold at the largest amount.
+                let gold = (!digits.is_empty()).then(|| {
+                    digits
+                        .parse::<u32>()
+                        .unwrap_or(MAX_STARTING_GOLD)
+                        .min(MAX_STARTING_GOLD)
+                });
+                if editor.config.starting_gold != gold {
+                    editor.config.starting_gold = gold;
+                    editor.exported = None;
+                    cx.notify();
+                }
+            },
+        ));
         for (index, picker) in colour_pickers.iter().enumerate() {
             subscriptions.push(cx.subscribe_in(
                 picker,
@@ -608,6 +649,7 @@ impl Editor {
             career_scroll: ScrollHandle::new(),
             popup: None,
             popup_size: None,
+            skill_popup_size: None,
             popup_history: Vec::new(),
             popup_focus: cx.focus_handle(),
             reveal_passes: 0,
@@ -640,6 +682,7 @@ impl Editor {
             skill_filters: Default::default(),
             motion: 0,
             fields,
+            gold_field,
             colour_pickers,
             officer_editor: None,
             court_view: CourtView::Roster,
@@ -1130,6 +1173,11 @@ impl Editor {
                 input.set_value(value.to_owned(), window, cx)
             });
         }
+        let gold = config
+            .starting_gold
+            .map_or_else(String::new, |gold| gold.to_string());
+        self.gold_field
+            .update(cx, |input, cx| input.set_value(gold, window, cx));
         self.officer_editor = None;
         self.court_view = CourtView::Roster;
         self.officer_notice = None;
@@ -1557,6 +1605,21 @@ impl Editor {
             )
     }
 
+    fn starting_gold_field(&self) -> Div {
+        col()
+            .gap_2()
+            .child(caption("Starting gold"))
+            .child(
+                div()
+                    .w(px(180.))
+                    .max_w_full()
+                    .child(Input::new(&self.gold_field).w_full()),
+            )
+            .child(caption(
+                "Treasury on the first turn. Leave empty to keep the game's amount.",
+            ))
+    }
+
     fn faction_name_field(&self, cx: &mut Context<Self>) -> Div {
         col()
             .flex_1()
@@ -1828,10 +1891,13 @@ impl Editor {
         let stacked = window.viewport_size().width < px(920. * self.text_size.factor());
         col().gap_3()
             .child(self.heading("Faction identity", 32.))
-            .child(self.campaign_selector(window, cx))
             .child(row_ui().gap_3().items_start().when(stacked, |row| row.flex_col())
                 .child(col().flex_1().min_w_0().gap_3().when(stacked, |col| col.w_full().flex_none())
                     .child(panel().gap_2().child(self.heading("Campaign rules", 24.))
+                        .child(self.campaign_selector(window, cx))
+                        .child(self.toggle("sect-mode", "Sect Mode", if self.config.variant == Variant::Warlord { "Limit territorial control to one commandery." } else { "Hold one commandery and research paid alternatives to imported building materials." }, self.config.sect_mode,
+                            |this, _| this.config.sect_mode = !this.config.sect_mode, cx)))
+                    .child(panel().gap_2().child(self.heading("190 CE playstyle", 24.))
                         .child(row_ui().gap_2().flex_wrap().children([Variant::Sect, Variant::Cult, Variant::Warlord].map(|variant| {
                             let selected = self.config.variant == variant;
                             control(format!("variant-{}", variant.label()), selected).flex_1().min_w_0().h_auto().px_3().py_1()
@@ -1845,9 +1911,9 @@ impl Editor {
                                 }))
                         })))
                         .child(self.playstyle_briefing())
-                        .when(self.config.variant == Variant::Warlord, |panel| panel.child(self.warlord_picker(cx)))
-                        .child(self.toggle("sect-mode", "Sect Mode", if self.config.variant == Variant::Warlord { "Limit territorial control to one commandery." } else { "Hold one commandery and research paid alternatives to imported building materials." }, self.config.sect_mode,
-                            |this, _| this.config.sect_mode = !this.config.sect_mode, cx)))
+                        .when(self.config.variant == Variant::Warlord, |panel| panel.child(self.warlord_picker(cx)))))
+                .child(col().w(relative(0.40)).min_w(px(250.)).flex_shrink_0().gap_3().when(stacked, |col| col.w_full())
+                    .child(self.banner(window, cx))
                     .child(panel().gap_2().child(self.heading("Banner", 24.))
                         .child(self.faction_name_field(cx))
                         .child(row_ui().gap_2().child(self.colour_field(0, "Primary colour")).child(self.colour_field(1, "Secondary colour")))
@@ -1861,8 +1927,9 @@ impl Editor {
                                         }
                                         this.edited(cx);
                                     }))
-                            })))))
-                .child(self.banner(window, cx).when(stacked, |banner| banner.w_full())))
+                            }))))
+                    .child(panel().gap_2().child(self.heading("Settings", 24.))
+                        .child(self.starting_gold_field()))))
             .into_any_element()
     }
 
@@ -1897,9 +1964,7 @@ impl Editor {
                 )
         };
         col()
-            .w(relative(0.40))
-            .min_w(px(250.))
-            .flex_shrink_0()
+            .w_full()
             .rounded(px(8.))
             .overflow_hidden()
             .border_1()
@@ -3569,6 +3634,9 @@ impl Editor {
             None => self.character_tab(),
         };
         self.popup = Some((kind, back));
+        // Every popup opens as large as the window allows.
+        self.popup_size = None;
+        self.skill_popup_size = None;
         self.popup_history = vec![(self.popup_state(), self.config.clone())];
         self.skill_node = None;
         self.skill_template_preview = None;
@@ -3743,7 +3811,7 @@ impl Editor {
         self.edited(cx);
     }
 
-    /// The popup's size: what the user dragged it to, or 90% × 88% of the window.
+    /// The popup's size: what the user dragged it to, or as large as the window allows.
     fn popup_size(&self, window: &Window) -> gpui::Size<Pixels> {
         let viewport = window.viewport_size();
         let limit = |wanted: gpui::Size<Pixels>| {
@@ -3756,12 +3824,14 @@ impl Editor {
                     .clamp(px(360.), (viewport.height - px(24.)).max(px(360.))),
             )
         };
-        limit(self.popup_size.unwrap_or_else(|| {
-            size(
-                (viewport.width * 0.9).min(px(1500.)),
-                viewport.height * 0.88,
-            )
-        }))
+        if self.skill_popup() {
+            return limit(self.skill_popup_size.unwrap_or(viewport));
+        }
+        limit(self.popup_size.unwrap_or(viewport))
+    }
+
+    fn skill_popup(&self) -> bool {
+        matches!(self.popup, Some((Popup::Skills, _)))
     }
 
     fn popup_view(
@@ -3811,8 +3881,15 @@ impl Editor {
             .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
                 if let Some((start, from)) = this.popup_drag {
                     let delta = event.position - start;
-                    this.popup_size =
-                        Some(size(from.width + delta.x * 2., from.height + delta.y * 2.));
+                    let resized = Some(size(
+                        from.width + delta.x * 2.,
+                        from.height + delta.y * 2.,
+                    ));
+                    if this.skill_popup() {
+                        this.skill_popup_size = resized;
+                    } else {
+                        this.popup_size = resized;
+                    }
                     cx.notify();
                 }
             }))

@@ -649,11 +649,13 @@ fn export_against_installed_campaigns() -> Result<()> {
         config.officers[0]
             .starting_ancillaries
             .insert("mount".into(), RED_HARE.into());
+        config.starting_gold = Some(12_345);
         let key = config.key();
         let region = config.start_region.clone();
         let pack = game::open_pack(&build(&game, config.clone(), out.path(), |_| {})?)?;
         let rules =
             String::from_utf8(raw(&pack, &format!("script/campaign/mod/{key}_rules.lua"))?)?;
+        assert!(rules.contains("local starting_gold = 12345"));
         for historical in [EMPRESS_HE, GUAN_YU, DENG_AI, LIU_CHENG] {
             assert!(rules.contains(&format!(
                 "{{\"{historical}\", \"{}\"}}",
