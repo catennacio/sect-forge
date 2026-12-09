@@ -3884,10 +3884,7 @@ impl Editor {
             .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
                 if let Some((start, from)) = this.popup_drag {
                     let delta = event.position - start;
-                    let resized = Some(size(
-                        from.width + delta.x * 2.,
-                        from.height + delta.y * 2.,
-                    ));
+                    let resized = Some(size(from.width + delta.x * 2., from.height + delta.y * 2.));
                     if this.skill_popup() {
                         this.skill_popup_size = resized;
                     } else {

@@ -1,6 +1,6 @@
 use super::CourtView;
-use super::officer_card::CardOpens;
 use super::catalog::filter_menu;
+use super::officer_card::CardOpens;
 use super::ui_length;
 use super::{
     Attribute, Button, CINNABAR, CLASSES, Career, Catalog, CatalogView, CharacterTab, Context, Div,

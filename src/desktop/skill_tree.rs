@@ -7,8 +7,7 @@ use gpui::{
 };
 
 use super::{
-    CLASSES, Editor, GOLD, INK, LINE, PAPER, Popup, caption, col, picture, row_ui,
-    ui_length,
+    CLASSES, Editor, GOLD, INK, LINE, PAPER, Popup, caption, col, picture, row_ui, ui_length,
 };
 use crate::{
     config::SkillTree,
@@ -23,6 +22,9 @@ const NODE: f32 = 58.;
 const ROW_GAP: f32 = 24.;
 const IDLE_LINK: u32 = 0x5a5a52;
 const DESCRIPTION: u32 = 0xc8a85a;
+/// The game's ability card shows gains in green and losses in red.
+const GAIN: u32 = 0x5fcf4a;
+const LOSS: u32 = 0xd05a4e;
 
 /// The tabs under the attributes on the character sheet.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -117,8 +119,7 @@ impl Editor {
     /// least the tree's height so switching tabs doesn't move the sheet.
     pub(super) fn skill_tree_panel(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let factor = self.text_size.factor();
-        let sheet_width =
-            width.clamp(1., super::attribute_preview::SHEET_DETAILS_WIDTH * factor);
+        let sheet_width = width.clamp(1., super::attribute_preview::SHEET_DETAILS_WIDTH * factor);
         let tree_height = (3. * NODE + 2. * ROW_GAP) * factor;
         let content = match self.sheet_tab {
             SheetTab::Skills => self.skill_board(width, false, cx),
@@ -627,18 +628,47 @@ fn ability_card(
         .as_ref()
         .and_then(|(index, path)| editor.catalog_art(*index, path));
     let divider = || div().h(px(1.)).bg(rgb(LINE));
+    // A figure's value sits right-aligned in its own column, as on the game's card.
     let figure = |value: String, label: String, tone: u32| {
         row_ui()
             .gap_3()
             .child(
-                super::body(value)
+                row_ui()
                     .w(ui_length(64.))
                     .flex_shrink_0()
-                    .text_color(rgb(tone))
-                    .font_weight(gpui::FontWeight::BOLD),
+                    .justify_end()
+                    .child(
+                        super::body(value)
+                            .text_color(rgb(tone))
+                            .font_weight(gpui::FontWeight::BOLD),
+                    ),
             )
             .child(super::body(label).text_color(rgb(PAPER)))
     };
+    // A stat change: gains green, losses red, plain figures such as damage left white.
+    let stat = |(value, label): &(String, String)| {
+        let tone = if value.starts_with('-') {
+            LOSS
+        } else if value.starts_with('+') {
+            GAIN
+        } else {
+            PAPER
+        };
+        figure(value.clone(), label.clone(), tone)
+    };
+    // An effect beyond stat changes, such as "Unbreakable", in green under the stat names.
+    let behaviour = |line: &String| {
+        row_ui()
+            .gap_3()
+            .child(div().w(ui_length(64.)).flex_shrink_0())
+            .child(super::body(line.clone()).text_color(rgb(GAIN)))
+    };
+    let heading_owned = |text: String| {
+        super::body(text)
+            .font_weight(gpui::FontWeight::BOLD)
+            .text_color(rgb(PAPER))
+    };
+    let heading = |text: &'static str| heading_owned(text.to_owned());
     let metres = |value: f64| format!("{}m", (value * 10.).round() / 10.);
     let mut reach = Vec::new();
     if let Some(range) = ability.cast_range {
@@ -738,36 +768,22 @@ fn ability_card(
     )
     .when(!ability.conditions.is_empty(), |card| {
         card.child(
-            col()
-                .gap_1()
-                .child(
-                    super::body("Can use if:")
-                        .font_weight(gpui::FontWeight::BOLD)
-                        .text_color(rgb(PAPER)),
-                )
-                .children(
-                    ability
-                        .conditions
-                        .iter()
-                        .map(|condition| super::body(condition.clone()).text_color(rgb(PAPER))),
-                ),
+            col().gap_1().child(heading("Can target if:")).children(
+                ability
+                    .conditions
+                    .iter()
+                    .map(|condition| super::body(condition.clone()).text_color(rgb(PAPER))),
+            ),
         )
     })
     .when(!ability.active_while.is_empty(), |card| {
         card.child(
-            col()
-                .gap_1()
-                .child(
-                    super::body("Active while:")
-                        .font_weight(gpui::FontWeight::BOLD)
-                        .text_color(rgb(PAPER)),
-                )
-                .children(
-                    ability
-                        .active_while
-                        .iter()
-                        .map(|condition| super::body(condition.clone()).text_color(rgb(PAPER))),
-                ),
+            col().gap_1().child(heading("Enabled if:")).children(
+                ability
+                    .active_while
+                    .iter()
+                    .map(|condition| super::body(condition.clone()).text_color(rgb(PAPER))),
+            ),
         )
     })
     .when(
@@ -776,20 +792,8 @@ fn ability_card(
             card.child(divider()).child(
                 col()
                     .gap_1()
-                    .children(ability.stats.iter().map(|(value, label)| {
-                        let tone = if value.starts_with('-') {
-                            0xd05a4e
-                        } else {
-                            PAPER
-                        };
-                        figure(value.clone(), label.clone(), tone)
-                    }))
-                    .children(
-                        ability
-                            .behaviours
-                            .iter()
-                            .map(|line| figure("✓".to_owned(), line.clone(), PAPER)),
-                    ),
+                    .children(ability.stats.iter().map(stat))
+                    .children(ability.behaviours.iter().map(behaviour)),
             )
         },
     )
@@ -809,51 +813,25 @@ fn ability_card(
         )
     })
     .when(!ability.stages.is_empty(), |card| {
+        // Each phase replaces the one before; the game heads each with its length, and
+        // the last, which lasts until the ability ends, with ∞.
         let seconds = |t: f64| format!("{}s", (t * 10.).round() / 10.);
-        let stages = ability.stages.iter().map(|stage| {
-            let when = match stage.duration {
-                Some(length) if stage.start == 0. => format!("First {}", seconds(length)),
-                Some(length) => {
-                    format!("{}–{}", seconds(stage.start), seconds(stage.start + length))
-                }
-                None if stage.start == 0. => "Throughout".to_owned(),
-                None => format!("From {} on", seconds(stage.start)),
-            };
+        let stages = ability.stages.iter().enumerate().map(|(index, stage)| {
+            let length = stage.duration.map_or_else(|| "∞".to_owned(), seconds);
             col()
                 .gap_1()
-                .child(caption(when).text_color(rgb(GOLD)))
-                .children(stage.stats.iter().map(|(value, label)| {
-                    let tone = if value.starts_with('-') {
-                        0xd05a4e
-                    } else {
-                        PAPER
-                    };
-                    figure(value.clone(), label.clone(), tone)
-                }))
-                .children(
-                    stage
-                        .behaviours
-                        .iter()
-                        .map(|line| figure("✓".to_owned(), line.clone(), PAPER)),
-                )
+                .child(heading_owned(format!("Phase {} ({length})", index + 1)))
+                .children(stage.stats.iter().map(stat))
+                .children(stage.behaviours.iter().map(behaviour))
         });
         card.child(divider()).child(
-            col()
-                .gap_2()
-                .child(
-                    super::body("Changes over time:")
-                        .font_weight(gpui::FontWeight::BOLD)
-                        .text_color(rgb(PAPER)),
-                )
-                .child(
-                    div()
-                        .grid()
-                        .grid_cols(stage_columns)
-                        .gap_x_4()
-                        .gap_y_2()
-                        .items_start()
-                        .children(stages),
-                ),
+            div()
+                .grid()
+                .grid_cols(stage_columns)
+                .gap_x_4()
+                .gap_y_2()
+                .items_start()
+                .children(stages),
         )
     })
     .when_some(ability.damage_scaled_for, |card, size| {

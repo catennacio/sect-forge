@@ -777,7 +777,19 @@ impl Game {
                 Some((*scaling.get(*key)?, *name))
             })
             .map_or((1., None), |(scale, name)| (scale, Some(name)));
-        let scaled = |damage: f64| (damage * scale).round();
+        // The game drops the fraction: 150 at Large (×0.75) shows as 112.
+        let scaled = |damage: f64| (damage * scale).floor();
+        // An area effect's damage shows the unit-size factor applied twice: Peak Breaker's
+        // 200 shows as 112 at Large (×0.75 ×0.75).
+        let area_scaled = |damage: f64| (damage * scale * scale).floor();
+        // A damage figure's label, naming its armour-piercing part when it has one.
+        let damage_label = |name: &str, piercing: f64| {
+            if piercing > 0. {
+                format!("{name} ({piercing} armour-piercing)")
+            } else {
+                name.to_owned()
+            }
+        };
         fn add(lines: &mut Vec<String>, line: String) {
             if !lines.contains(&line) {
                 lines.push(line);
@@ -892,10 +904,13 @@ impl Game {
                 );
                 if damage + piercing > 0. {
                     let radius = explosion["detonation_radius"].as_f64().unwrap_or_default();
-                    lines.push((
-                        format!("{}", damage + piercing),
-                        format!("Explosion damage ({piercing} armour-piercing), {radius}m radius"),
-                    ));
+                    let label = damage_label("Explosion Damage", piercing);
+                    let label = if radius > 0. {
+                        format!("{label}, {radius}m radius")
+                    } else {
+                        label
+                    };
+                    lines.push((format!("{}", damage + piercing), label));
                 }
                 let contact = field(explosion, "contact_phase_effect");
                 if !contact.is_empty() {
@@ -923,38 +938,42 @@ impl Game {
                 );
             }
         };
-        // An area effect such as a shockwave: its damage, size, and what it does to those
-        // caught in it.
-        let vortex_effects =
-            |vortex: &Row, lines: &mut Vec<(String, String)>, behaviours: &mut Vec<String>| {
-                let damage = scaled(vortex["damage"].as_f64().unwrap_or_default());
-                let piercing = scaled(vortex["damage_ap"].as_f64().unwrap_or_default());
-                let radius = vortex["goal_radius"].as_f64().unwrap_or_default();
-                let count = vortex["num_vortexes"].as_i64().unwrap_or(1).max(1);
-                if damage + piercing > 0. {
-                    let times = if count > 1 {
-                        format!(" × {count}")
-                    } else {
-                        String::new()
-                    };
-                    lines.push((
-                        format!("{}{times}", damage + piercing),
-                        format!("Area damage ({piercing} armour-piercing), {radius}m radius"),
-                    ));
-                } else if radius > 0. && !field(vortex, "contact_effect").is_empty() {
-                    let duration = vortex["duration"].as_f64().unwrap_or_default();
-                    let lasting = if duration > 1. {
-                        format!(" for {duration}s")
-                    } else {
-                        String::new()
-                    };
-                    add(behaviours, format!("Creates a {radius}m area{lasting}"));
-                }
-                let contact = field(vortex, "contact_effect");
-                if !contact.is_empty() {
-                    phase_effects(contact, " in the area", lines, behaviours);
-                }
-            };
+        // An area effect such as a shockwave: its damage, under `name`, and what it does to
+        // those caught in it. Gives the area's radius when it deals damage.
+        let vortex_effects = |vortex: &Row,
+                              name: &str,
+                              lines: &mut Vec<(String, String)>,
+                              behaviours: &mut Vec<String>|
+         -> Option<f64> {
+            let damage = area_scaled(vortex["damage"].as_f64().unwrap_or_default());
+            let piercing = area_scaled(vortex["damage_ap"].as_f64().unwrap_or_default());
+            let radius = vortex["goal_radius"].as_f64().unwrap_or_default();
+            let count = vortex["num_vortexes"].as_i64().unwrap_or(1).max(1);
+            if damage + piercing > 0. {
+                let times = if count > 1 {
+                    format!(" × {count}")
+                } else {
+                    String::new()
+                };
+                lines.push((
+                    format!("{}{times}", damage + piercing),
+                    damage_label(name, piercing),
+                ));
+            } else if radius > 0. && !field(vortex, "contact_effect").is_empty() {
+                let duration = vortex["duration"].as_f64().unwrap_or_default();
+                let lasting = if duration > 1. {
+                    format!(" for {duration}s")
+                } else {
+                    String::new()
+                };
+                add(behaviours, format!("Creates a {radius}m area{lasting}"));
+            }
+            let contact = field(vortex, "contact_effect");
+            if !contact.is_empty() {
+                phase_effects(contact, " in the area", lines, behaviours);
+            }
+            (damage + piercing > 0. && radius > 0.).then_some(radius)
+        };
         let mut abilities = BTreeMap::new();
         for row in source.effective("unit_abilities", &["key"])? {
             let key = field(&row, "key");
@@ -1006,10 +1025,6 @@ impl Game {
                 last.duration = Some(total - last.start);
             }
             if let Some(special) = special {
-                // Hero attacks such as Rage of Lü Bu hit everyone around them.
-                if let Some(power) = special["splash_attack_damage"].as_f64().filter(|n| *n > 0.) {
-                    lines.push((scaled(power).to_string(), "Splash attack power".to_owned()));
-                }
                 if let Some(cost) = special["hp_cost"].as_i64().filter(|n| *n > 0) {
                     let cost = if special["hp_cost_is_percentage"].as_bool() == Some(true) {
                         format!("{cost}% of own health")
@@ -1024,6 +1039,7 @@ impl Game {
             }
             // Attack abilities do their work through a projectile, a barrage of them, or an
             // area effect.
+            let mut area_radius = None;
             if let Some(special) = special {
                 if let Some(projectile) = projectiles.get(field(special, "activated_projectile")) {
                     projectile_effects(projectile, 1, &mut lines, &mut behaviours);
@@ -1035,15 +1051,35 @@ impl Game {
                     projectile_effects(projectile, count, &mut lines, &mut behaviours);
                 }
                 if let Some(vortex) = vortexes.get(field(special, "vortex")) {
-                    vortex_effects(vortex, &mut lines, &mut behaviours);
+                    // A splash attack's area is the blow landing around the hero, which the
+                    // game's card calls its splash damage.
+                    let splash = kind_key.contains("splash")
+                        || text(format!("unit_ability_types_onscreen_name_{kind_key}"))
+                            .is_some_and(|kind| kind.to_lowercase().contains("splash"));
+                    let name = if splash {
+                        "Splash Damage"
+                    } else {
+                        "Area Damage"
+                    };
+                    area_radius = vortex_effects(vortex, name, &mut lines, &mut behaviours);
+                }
+                // Hero attacks such as Rage of Lü Bu hit everyone around them. The game's
+                // card shows the area's damage when there is one; the splash attack's own
+                // figure is the force of the blow, shown only when nothing else says how
+                // hard it hits.
+                if let Some(power) = special["splash_attack_damage"].as_f64().filter(|n| *n > 0.)
+                    && !lines.iter().any(|(_, label)| label.contains("Damage"))
+                {
+                    lines.push((scaled(power).to_string(), "Splash attack power".to_owned()));
                 }
             }
             let damage_scaled_for = scaled_for.filter(|_| {
                 scale != 1.
                     && lines.iter().any(|(_, label)| {
                         label == "Splash attack power"
-                            || label.starts_with("Area damage")
-                            || label.starts_with("Explosion damage")
+                            || label.starts_with("Splash Damage")
+                            || label.starts_with("Area Damage")
+                            || label.starts_with("Explosion Damage")
                     })
             });
             let mut affects = Vec::new();
@@ -1098,7 +1134,8 @@ impl Game {
                     description: text(format!("unit_abilities_tooltip_text_{key}")),
                     effect_range: special
                         .and_then(|s| s["effect_range"].as_f64())
-                        .filter(|r| *r > 0.),
+                        .filter(|r| *r > 0.)
+                        .or(area_radius),
                     cast_range: special
                         .and_then(|s| s["target_intercept_range"].as_f64())
                         .filter(|r| *r > 0.),

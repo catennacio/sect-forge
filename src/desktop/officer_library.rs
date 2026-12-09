@@ -815,57 +815,49 @@ impl Editor {
                     .w(super::ui_length(FILTER_CAPTION_WIDTH))
                     .flex_shrink_0(),
             )
-            .children(
-                SORT_KEYS
-                    .into_iter()
-                    .map(|(label, stat)| {
-                        let active = current.filter(|(key, _)| *key == stat);
-                        let text = match active {
-                            Some((_, true)) => format!("{label} ▲"),
-                            Some((_, false)) => format!("{label} ▼"),
-                            None => label.to_owned(),
-                        };
-                        // Each button takes its attribute's colour, as on the attribute bars; Name
-                        // and the total are white.
-                        let attribute = match stat {
-                            SortKey::Stat(attribute) => Some(attribute),
-                            SortKey::Name | SortKey::Total => None,
-                        };
-                        let accent = attribute
-                            .and_then(|attribute| {
-                                Attribute::ALL.iter().position(|a| *a == attribute)
-                            })
-                            .map_or(0xf2efe6, |index| {
-                                super::attribute_preview::BAR_COLOURS[index]
-                            });
-                        control(format!("{scope}-sort-{label}"), active.is_some())
-                            .w(super::ui_length(FILTER_BUTTON_WIDTH))
-                            .h(super::ui_length(24.))
-                            .px_1()
-                            .border_color(gpui::rgb(accent))
-                            .when(active.is_some(), |button| {
-                                button.bg(gpui::rgb(accent)).text_color(gpui::rgb(
-                                    if attribute.is_none() {
-                                        0x1a1a1a
-                                    } else {
-                                        0xffffff
-                                    },
-                                ))
-                            })
-                            .child(text)
-                            .on_click(cx.listener(move |s, _, _, cx| {
-                                let next = match current {
-                                    Some((key, ascending)) if key == stat => {
-                                        Some((stat, !ascending))
-                                    }
-                                    _ => Some((stat, true)),
-                                };
-                                set(s, next);
-                                s.set_results_page(0);
-                                cx.notify();
+            .children(SORT_KEYS.into_iter().map(|(label, stat)| {
+                let active = current.filter(|(key, _)| *key == stat);
+                let text = match active {
+                    Some((_, true)) => format!("{label} ▲"),
+                    Some((_, false)) => format!("{label} ▼"),
+                    None => label.to_owned(),
+                };
+                // Each button takes its attribute's colour, as on the attribute bars; Name
+                // and the total are white.
+                let attribute = match stat {
+                    SortKey::Stat(attribute) => Some(attribute),
+                    SortKey::Name | SortKey::Total => None,
+                };
+                let accent = attribute
+                    .and_then(|attribute| Attribute::ALL.iter().position(|a| *a == attribute))
+                    .map_or(0xf2efe6, |index| {
+                        super::attribute_preview::BAR_COLOURS[index]
+                    });
+                control(format!("{scope}-sort-{label}"), active.is_some())
+                    .w(super::ui_length(FILTER_BUTTON_WIDTH))
+                    .h(super::ui_length(24.))
+                    .px_1()
+                    .border_color(gpui::rgb(accent))
+                    .when(active.is_some(), |button| {
+                        button
+                            .bg(gpui::rgb(accent))
+                            .text_color(gpui::rgb(if attribute.is_none() {
+                                0x1a1a1a
+                            } else {
+                                0xffffff
                             }))
-                    }),
-            )
+                    })
+                    .child(text)
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        let next = match current {
+                            Some((key, ascending)) if key == stat => Some((stat, !ascending)),
+                            _ => Some((stat, true)),
+                        };
+                        set(s, next);
+                        s.set_results_page(0);
+                        cx.notify();
+                    }))
+            }))
     }
 
     /// Orders an officer list by `sort` (an attribute or the total, and direction), as the
