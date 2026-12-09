@@ -13,6 +13,7 @@ use crate::{
 
 const REGION_PACK: (&str, &str) = ("3240150507", "!!190_expanded_region.pack");
 const CHARACTER_PACK: (&str, &str) = ("2875547086", "!!190_expanded_with_characters.pack");
+const OVERHAUL_PACK: (&str, &str) = ("3010906135", "!!190_expanded_overhauladdition.pack");
 pub(crate) const REBELS: &str = "3k_dlc04_faction_rebels";
 
 pub(crate) fn packs(workshop: &[PathBuf]) -> Result<[PathBuf; 2]> {
@@ -27,6 +28,15 @@ pub(crate) fn packs(workshop: &[PathBuf]) -> Result<[PathBuf; 2]> {
         find(REGION_PACK, "Extra Regions")?,
         find(CHARACTER_PACK, "Factions & Characters")?,
     ])
+}
+
+/// The optional 190 Expanded Overhaul Addition, which rebalances what attributes do.
+pub(crate) fn overhaul_pack(workshop: &[PathBuf]) -> Option<PathBuf> {
+    let (id, file) = OVERHAUL_PACK;
+    workshop
+        .iter()
+        .find(|path| path.ends_with(std::path::Path::new(id).join(file)))
+        .cloned()
 }
 
 fn path(mode: Mode) -> String {

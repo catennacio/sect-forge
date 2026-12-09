@@ -184,6 +184,8 @@ struct ExpandedMap {
 
 struct CharacterCatalog {
     attributes: Result<game::attributes::AttributeCatalog, String>,
+    /// What each attribute does in this campaign.
+    attribute_effects: Result<game::attribute_effects::AttributeEffects, String>,
     traits: Result<Vec<Trait>, String>,
     equipment: Result<EquipmentCatalog, String>,
     skills: Result<game::skills::SkillCatalog, String>,
@@ -192,7 +194,8 @@ struct CharacterCatalog {
 }
 
 impl CharacterCatalog {
-    fn read(game: &Game, packs: Option<[&Pack; 2]>) -> Result<Self> {
+    /// `extra` packs only add to the attribute effects.
+    fn read(game: &Game, packs: Option<[&Pack; 2]>, extra: &[&Pack]) -> Result<Self> {
         let data = game.campaign_ceos(packs)?;
         let equipment = data.equipment().map_err(|e| format!("{e:#}"));
         let skills = game
@@ -212,6 +215,10 @@ impl CharacterCatalog {
             .and_then(|result| result.map_err(|e| format!("{e:#}")));
         Ok(Self {
             attributes: data.attributes().map_err(|e| format!("{e:#}")),
+            attribute_effects: data
+                .attribute_effects(extra)
+                .map(|effects| effects.with_descriptions(game.attribute_descriptions()))
+                .map_err(|e| format!("{e:#}")),
             traits: data.traits().map_err(|e| format!("{e:#}")),
             equipment,
             skills,
@@ -732,7 +739,8 @@ impl Editor {
             report("Reading careers".into());
             let careers = game.careers(&[]).map_err(|error| format!("{error:#}"));
             report("Reading traits, equipment and skills".into());
-            let catalog = CharacterCatalog::read(&game, None).map_err(|error| format!("{error:#}"));
+            let catalog =
+                CharacterCatalog::read(&game, None, &[]).map_err(|error| format!("{error:#}"));
             let mut trom_art = None;
             let mut trom_careers = None;
             let trom_catalog = trom::packs(&workshop).ok().map(|[part_one, part_two]| {
@@ -744,7 +752,7 @@ impl Editor {
                         game.careers(&[&a, &b])
                             .map_err(|error| format!("{error:#}")),
                     );
-                    let catalog = CharacterCatalog::read(&game, Some([&a, &b]));
+                    let catalog = CharacterCatalog::read(&game, Some([&a, &b]), &[]);
                     trom_art = Some([artwork.register(a), artwork.register(b)]);
                     let catalog = catalog?;
                     Ok(catalog)
@@ -1408,8 +1416,15 @@ impl Editor {
             let careers = game
                 .expanded_careers(&pack, &characters)
                 .map_err(|error| format!("{error:#}"));
-            let catalog = CharacterCatalog::read(&game, Some([&pack, &characters]))
-                .map_err(|error| format!("{error:#}"));
+            let overhaul = expanded::overhaul_pack(&game::workshop_packs())
+                .map(|path| game::open_pack(&path))
+                .transpose()?;
+            let catalog = CharacterCatalog::read(
+                &game,
+                Some([&pack, &characters]),
+                overhaul.as_slice().iter().collect::<Vec<_>>().as_slice(),
+            )
+            .map_err(|error| format!("{error:#}"));
             Ok::<_, anyhow::Error>(([pack, characters], map, pins, careers, catalog))
         });
         cx.spawn(async move |entity, cx| {

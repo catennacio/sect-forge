@@ -280,6 +280,92 @@ pub(super) struct Breakdown {
     title: String,
     lines: Vec<(String, String)>,
     total: String,
+    /// What the total does in the campaign.
+    effects: Option<CampaignEffects>,
+}
+
+/// An attribute's campaign effects, laid out like the game's attribute tooltip.
+#[derive(Clone)]
+pub(super) struct CampaignEffects {
+    pub(super) heading: String,
+    pub(super) rows: Vec<AttributeEffectRow>,
+    /// The game's description of the attribute, in gold italics at the bottom.
+    pub(super) description: Option<String>,
+}
+
+#[derive(Clone)]
+pub(super) struct AttributeEffectRow {
+    pub(super) icon: Option<String>,
+    pub(super) label: String,
+    pub(super) scope: Option<String>,
+    /// Whether the value helps: a green badge, otherwise red.
+    pub(super) good: bool,
+}
+
+/// The game's green and red effect badges, and their pale rim.
+const GOOD_BADGE: u32 = 0x2f9a2c;
+const BAD_BADGE: u32 = 0xb0322a;
+const BADGE_RIM: u32 = 0xe6e4d8;
+
+impl AttributeEffectRow {
+    fn render(&self) -> Div {
+        // The game sets the value, such as "+5" or "-8%", in bold.
+        let value_end = self
+            .label
+            .split_once(' ')
+            .filter(|(value, _)| {
+                value.starts_with(['+', '-']) || value.starts_with(char::is_numeric)
+            })
+            .map_or(0, |(value, _)| value.len());
+        let label = gpui::StyledText::new(self.label.clone()).with_highlights([(
+            0..value_end,
+            gpui::HighlightStyle {
+                font_weight: Some(gpui::FontWeight::BOLD),
+                ..Default::default()
+            },
+        )]);
+        row_ui()
+            .w_full()
+            .gap_2()
+            .items_start()
+            .child(
+                div()
+                    .size(ui_length(28.))
+                    .flex_shrink_0()
+                    .rounded_full()
+                    .border(px(1.5))
+                    .border_color(rgb(BADGE_RIM))
+                    .bg(rgb(if self.good { GOOD_BADGE } else { BAD_BADGE }))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(div().size(ui_length(22.)).child(picture(
+                        self.icon.clone(),
+                        "•",
+                        ObjectFit::Contain,
+                    ))),
+            )
+            .child(
+                col()
+                    .flex_1()
+                    .min_w_0()
+                    .pt(px(4.))
+                    .child(
+                        div()
+                            .w_full()
+                            .text_size(ui_length(13.))
+                            .text_color(rgb(PAPER))
+                            .child(label),
+                    )
+                    .when_some(self.scope.as_deref(), |text, scope| {
+                        text.children(
+                            scope
+                                .lines()
+                                .map(|line| description(line).text_color(rgb(super::MUTED))),
+                        )
+                    }),
+            )
+    }
 }
 
 impl Breakdown {
@@ -288,7 +374,13 @@ impl Breakdown {
             title,
             lines,
             total,
+            effects: None,
         }
+    }
+
+    pub(super) fn effects(mut self, effects: CampaignEffects) -> Self {
+        self.effects = Some(effects);
+        self
     }
 
     pub(super) fn builder(self) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
@@ -307,7 +399,7 @@ impl Render for Breakdown {
                 .child(body(value).text_color(rgb(PAPER)))
         };
         frame()
-            .w(ui_length(220.))
+            .w(ui_length(if self.effects.is_some() { 320. } else { 220. }))
             .gap_1()
             .child(
                 body(self.title.clone())
@@ -329,6 +421,32 @@ impl Render for Breakdown {
                     .child(caption("Total"))
                     .child(body(self.total.clone()).text_color(rgb(GOLD))),
             )
+            .when_some(self.effects.as_ref(), |card, effects| {
+                card.child(
+                    col()
+                        .pt_2()
+                        .mt_1()
+                        .gap_2()
+                        .border_t_1()
+                        .border_color(rgb(LINE))
+                        .child(caption(effects.heading.clone()))
+                        .when(effects.rows.is_empty(), |list| {
+                            list.child(caption("No campaign effects"))
+                        })
+                        .children(effects.rows.iter().map(AttributeEffectRow::render)),
+                )
+                .when_some(effects.description.as_ref(), |card, text| {
+                    card.child(
+                        description(text)
+                            .mt_1()
+                            .pt_2()
+                            .border_t_1()
+                            .border_color(rgb(LINE))
+                            .italic()
+                            .text_color(rgb(FLAVOUR)),
+                    )
+                })
+            })
     }
 }
 

@@ -631,6 +631,12 @@ impl Editor {
         } else {
             defaults
         };
+        // What each attribute does depends on the campaign's mods.
+        let campaign = super::campaign_setup::Campaign::of(&self.config).label();
+        let effects = self
+            .character_catalog()
+            .ok()
+            .and_then(|c| c.attribute_effects.as_ref().ok());
         let rows = ORDER.map(|i| {
             let attribute = Attribute::ALL[i];
             let points = stats.map(|s| s.total[i]);
@@ -651,11 +657,34 @@ impl Editor {
                         ((*source).to_owned(), text)
                     })
                     .collect();
-                super::hover_card::Breakdown::new(
+                let card = super::hover_card::Breakdown::new(
                     words(attribute.db_key("romance")),
                     lines,
                     value.to_string(),
-                )
+                );
+                match &effects {
+                    Some(effects) => card.effects(super::hover_card::CampaignEffects {
+                        heading: format!("IN {}", campaign.to_uppercase()),
+                        rows: effects
+                            .at(attribute, self.attribute_mode, value)
+                            .into_iter()
+                            .map(|effect| super::hover_card::AttributeEffectRow {
+                                icon: effect
+                                    .line
+                                    .icon
+                                    .as_ref()
+                                    .and_then(|(source, path)| self.catalog_art(*source, path)),
+                                label: effect.line.label,
+                                scope: effect.line.scope,
+                                good: effect.good,
+                            })
+                            .collect(),
+                        description: effects
+                            .description(attribute, self.attribute_mode)
+                            .map(str::to_owned),
+                    }),
+                    None => card,
+                }
             });
             // A thin bar shows up to 100. Points above 100 draw as a thicker bar on top,
             // from the left, as the game does.
@@ -1037,7 +1066,7 @@ mod tests {
     #[ignore = "requires installed Three Kingdoms"]
     fn missing_workshop_gear_still_allows_founder_and_court_base_edits() -> Result<()> {
         let game = Game::open(&game::discover_game().context("Three Kingdoms installation")?)?;
-        let catalog = CharacterCatalog::read(&game, None)?;
+        let catalog = CharacterCatalog::read(&game, None, &[])?;
         let stats = catalog.attributes.map_err(anyhow::Error::msg)?;
         let gear = catalog.equipment.map_err(anyhow::Error::msg)?;
         let mut officer = founder_options::new_officer(None);

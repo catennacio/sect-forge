@@ -550,6 +550,7 @@ mod tests {
     fn preview_is_read_only_and_applying_it_only_changes_listed_slots_and_city() {
         let catalog = CharacterCatalog {
             attributes: Err(String::new()),
+            attribute_effects: Err(String::new()),
             skills: Err(String::new()),
             historical: Err(String::new()),
             traits: Ok(Vec::new()),
@@ -620,7 +621,7 @@ mod tests {
         let expanded_items = game.equipment(Some([&regions, &characters]))?;
         let exclusive = "3k_mtu_ancillary_weapon_invincible";
         let title = &expanded_items[exclusive].title;
-        let vanilla = CharacterCatalog::read(&game, None)?;
+        let vanilla = CharacterCatalog::read(&game, None, &[])?;
         assert!(!vanilla.equipment.as_ref().unwrap().contains_key(exclusive));
         for seat in [Seat::Founder, Seat::Court(0)] {
             project
