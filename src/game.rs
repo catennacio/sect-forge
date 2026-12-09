@@ -38,7 +38,9 @@ mod weapon_type;
 pub use weapon_type::WeaponType;
 mod traits;
 pub(crate) mod units;
-pub use equipment::{Equipment, EquipmentCatalog, EquipmentMode, EquipmentSet, EquipmentStats};
+pub use equipment::{
+    Equipment, EquipmentCatalog, EquipmentMode, EquipmentSet, EquipmentStats, SetBonus,
+};
 pub use traits::{Trait, TraitCategory};
 
 pub const MAP_IMAGE: &str = "campaign_maps/3k_dlc07_main_map/3k_main_minimap.png";

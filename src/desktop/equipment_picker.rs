@@ -475,9 +475,17 @@ pub(super) fn item_details(editor: &Editor, key: &str, wide: bool) -> Div {
                     .gap_1()
                     .child(body("Part of Sets:").text_color(rgb(PAPER)))
                     .children(item.sets.iter().map(|set| {
+                        // As in the game, a set's name lights up only once the
+                        // character wears enough of it for a bonus.
+                        let tone =
+                            if set_bonus_active(set, &editor.character().starting_ancillaries) {
+                                SET_GREEN
+                            } else {
+                                MUTED
+                            };
                         body(set.title.to_uppercase())
                             .font_weight(gpui::FontWeight::BOLD)
-                            .text_color(rgb(SET_GREEN))
+                            .text_color(rgb(tone))
                     })),
             )
         })
@@ -488,6 +496,17 @@ pub(super) fn item_details(editor: &Editor, key: &str, wide: bool) -> Div {
                     .text_color(rgb(FLAVOUR)),
             )
         })
+    }
+}
+
+/// Whether `worn` holds enough of `set` for at least one of its bonuses.
+fn set_bonus_active(set: &EquipmentSet, worn: &BTreeMap<String, String>) -> bool {
+    let missing = set.missing_from_loadout(worn);
+    let count = (set.members.len() - missing.len()) as u32;
+    if set.bonuses.is_empty() {
+        missing.is_empty()
+    } else {
+        set.bonuses.iter().any(|bonus| count >= bonus.pieces)
     }
 }
 
@@ -698,6 +717,28 @@ mod tests {
             );
         }
         Ok(())
+    }
+
+    #[test]
+    fn set_name_lights_up_only_with_enough_pieces_worn() {
+        use crate::game::SetBonus;
+        let set = EquipmentSet {
+            key: "fireborn".into(),
+            title: "Fireborn".into(),
+            members: vec![
+                ("spear".into(), "Ancestral Pledge".into()),
+                ("armour".into(), "Leather of the Fire Phoenix".into()),
+            ],
+            bonuses: vec![SetBonus {
+                effect_list: String::new(),
+                pieces: 2,
+                effects: Vec::new(),
+            }],
+        };
+        let mut worn = BTreeMap::from([("armour".to_owned(), "armour".to_owned())]);
+        assert!(!set_bonus_active(&set, &worn));
+        worn.insert("weapon".into(), "spear".into());
+        assert!(set_bonus_active(&set, &worn));
     }
 
     #[test]
