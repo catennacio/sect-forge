@@ -269,6 +269,7 @@ impl Editor {
         let current = node.chosen(saved);
         let query = self.query(cx);
         let filters = self.skill_filters.clone();
+        let conditions = condition_choices(catalog);
         let mut entries: Vec<(&str, &crate::game::skills::Skill)> = catalog
             .choices(preset, node, saved, mode, starting_rank)
             .chain(
@@ -282,6 +283,13 @@ impl Editor {
                     && filters
                         .scope
                         .is_none_or(|scope| skill_scopes(catalog, key).contains(&scope))
+                    && filters.enabled_if.is_none_or(|index| {
+                        ability.is_some_and(|ability| {
+                            enabling_conditions(ability).any(|condition| {
+                                Some(condition) == conditions.get(index).map(String::as_str)
+                            })
+                        })
+                    })
                     && skill_matches(&query, catalog, key, skill)
             })
             .collect();
@@ -488,6 +496,14 @@ impl Editor {
                 .into_iter()
                 .map(|scope| (Some(scope), scope.into())),
         );
+        let mut condition_menu: Vec<(Option<usize>, SharedString)> =
+            vec![(None, "Any condition".into())];
+        condition_menu.extend(
+            condition_choices(catalog)
+                .into_iter()
+                .enumerate()
+                .map(|(index, condition)| (Some(index), condition.into())),
+        );
         row_ui()
             .gap_3()
             .items_end()
@@ -509,6 +525,13 @@ impl Editor {
                 group_choices,
                 filters.ability_group,
                 |this, group| this.skill_filters.ability_group = group,
+                cx,
+            ))
+            .child(super::catalog::filter_menu(
+                "Enabled if",
+                condition_menu,
+                filters.enabled_if,
+                |this, condition| this.skill_filters.enabled_if = condition,
                 cx,
             ))
             .child(super::catalog::filter_menu(
@@ -912,6 +935,9 @@ pub(super) struct SkillFilters {
     unique: Option<bool>,
     /// Where at least one of the skill's effects applies, from `SCOPE_GROUPS`.
     scope: Option<&'static str>,
+    /// What the skill's ability needs to be usable or switched on: an index into
+    /// `condition_choices`.
+    enabled_if: Option<usize>,
 }
 
 impl SkillFilters {
@@ -1036,6 +1062,39 @@ impl Ord for Ordered {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         self.0.total_cmp(&other.0)
     }
+}
+
+/// What an ability needs before it can be used or switches on: "Always" when nothing.
+fn enabling_conditions(ability: &crate::game::skills::Ability) -> impl Iterator<Item = &str> {
+    let mut conditions = ability
+        .conditions
+        .iter()
+        .chain(&ability.active_while)
+        .map(String::as_str)
+        .peekable();
+    let always = conditions.peek().is_none().then_some("Always");
+    always.into_iter().chain(conditions)
+}
+
+/// The "Enabled if" menu's choices: "Always" first, then every condition some skill's
+/// ability has, by name.
+fn condition_choices(catalog: &SkillCatalog) -> Vec<String> {
+    let found: std::collections::BTreeSet<&str> = catalog
+        .skills
+        .keys()
+        .filter_map(|key| skill_ability(catalog, key))
+        .flat_map(enabling_conditions)
+        .collect();
+    let always = found.contains("Always").then(|| "Always".to_owned());
+    always
+        .into_iter()
+        .chain(
+            found
+                .into_iter()
+                .filter(|condition| *condition != "Always")
+                .map(str::to_owned),
+        )
+        .collect()
 }
 
 /// The battle ability a skill grants, if any.
