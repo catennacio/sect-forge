@@ -278,7 +278,11 @@ impl Editor {
             )
             .filter(|(key, skill)| {
                 let ability = skill_ability(catalog, key);
-                filters.matches(key, skill, ability) && skill_matches(&query, catalog, key, skill)
+                filters.matches(key, skill, ability)
+                    && filters
+                        .scope
+                        .is_none_or(|scope| skill_scopes(catalog, key).contains(&scope))
+                    && skill_matches(&query, catalog, key, skill)
             })
             .collect();
         // The current skill keeps its place by name; opening the popup scrolls to it. Ties
@@ -457,11 +461,12 @@ impl Editor {
             (SkillSort::AttackPower, "Attack power".into()),
             (SkillSort::SplashPower, "Splash attack power".into()),
         ];
-        sort_choices.extend(
-            sortable
-                .iter()
-                .map(|index| (SkillSort::Stat(*index), stat_labels[*index].to_owned().into())),
-        );
+        sort_choices.extend(sortable.iter().map(|index| {
+            (
+                SkillSort::Stat(*index),
+                stat_labels[*index].to_owned().into(),
+            )
+        }));
         // A sort on an effect none of these choices has still shows its name.
         if let SkillSort::Stat(index) = self.skill_sort
             && !sortable.contains(&index)
@@ -475,6 +480,13 @@ impl Editor {
             ability_groups(catalog)
                 .into_iter()
                 .map(|group| (Some(group), group.into())),
+        );
+        let mut scope_choices: Vec<(Option<&'static str>, SharedString)> =
+            vec![(None, "Any scope".into())];
+        scope_choices.extend(
+            scope_groups(catalog)
+                .into_iter()
+                .map(|scope| (Some(scope), scope.into())),
         );
         row_ui()
             .gap_3()
@@ -497,6 +509,13 @@ impl Editor {
                 group_choices,
                 filters.ability_group,
                 |this, group| this.skill_filters.ability_group = group,
+                cx,
+            ))
+            .child(super::catalog::filter_menu(
+                "Scope",
+                scope_choices,
+                filters.scope,
+                |this, scope| this.skill_filters.scope = scope,
                 cx,
             ))
             .child(super::catalog::filter_menu(
@@ -784,6 +803,88 @@ fn ability_groups(catalog: &SkillCatalog) -> Vec<&'static str> {
         .collect()
 }
 
+/// Where skill effects apply, in menu order. The game words each effect's scope its own
+/// way ("(own army)", "(this army)"), so the filter groups them.
+const SCOPE_GROUPS: &[&str] = &[
+    "Self",
+    "Own retinue",
+    "Own army",
+    "When commanding",
+    "When present",
+    "Administered commandery",
+    "Local commandery",
+    "Faction-wide",
+    "Minister",
+    "Enemies",
+];
+
+/// The group an effect's scope line belongs to; an effect with no scope applies to the
+/// character themself.
+fn scope_group(line: &str) -> Option<&'static str> {
+    let line = line
+        .trim()
+        .trim_start_matches('(')
+        .trim_end_matches(')')
+        .to_lowercase();
+    Some(if line.is_empty() {
+        "Self"
+    } else if line.starts_with("enemy") {
+        "Enemies"
+    } else if line.contains("prime minister") {
+        "Minister"
+    } else if line.contains("faction-wide") || line.contains("all commanderies") {
+        "Faction-wide"
+    } else if line.contains("administered") {
+        "Administered commandery"
+    } else if line.starts_with("local") {
+        "Local commandery"
+    } else if line.contains("retinue") {
+        "Own retinue"
+    } else if line.contains("army") {
+        "Own army"
+    } else if line.contains("commanding") {
+        "When commanding"
+    } else if line.contains("present") {
+        "When present"
+    } else {
+        return None;
+    })
+}
+
+/// Every scope group the skill's effects, at any level, apply in.
+fn skill_scopes(catalog: &SkillCatalog, key: &str) -> std::collections::BTreeSet<&'static str> {
+    catalog
+        .effects
+        .range((key.to_owned(), i64::MIN)..=(key.to_owned(), i64::MAX))
+        .flat_map(|(_, lines)| lines)
+        .flat_map(|line| {
+            let scope = line.scope.as_deref().unwrap_or_default();
+            let mut lines: Vec<&str> = scope.lines().collect();
+            if lines.is_empty() {
+                lines.push("");
+            }
+            lines
+                .into_iter()
+                .filter_map(scope_group)
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The scope groups at least one skill's effects fall into, so no choice comes up empty.
+fn scope_groups(catalog: &SkillCatalog) -> Vec<&'static str> {
+    let found: std::collections::BTreeSet<&str> = catalog
+        .skills
+        .keys()
+        .flat_map(|key| skill_scopes(catalog, key))
+        .collect();
+    SCOPE_GROUPS
+        .iter()
+        .copied()
+        .filter(|group| found.contains(group))
+        .collect()
+}
+
 /// Where a chosen skill goes.
 #[derive(Clone)]
 struct SkillTarget {
@@ -809,6 +910,8 @@ pub(super) struct SkillFilters {
     element: Option<&'static str>,
     /// `Some(true)` for skills unique to one historical officer, `Some(false)` for the rest.
     unique: Option<bool>,
+    /// Where at least one of the skill's effects applies, from `SCOPE_GROUPS`.
+    scope: Option<&'static str>,
 }
 
 impl SkillFilters {
@@ -864,9 +967,9 @@ impl SkillSort {
         match self {
             Self::Name => None,
             Self::AttackPower => sum(&is_attack),
-            Self::SplashPower => sum(&|label| {
-                label == "Splash attack power" || label.starts_with("Splash Damage")
-            }),
+            Self::SplashPower => {
+                sum(&|label| label == "Splash attack power" || label.starts_with("Splash Damage"))
+            }
             Self::Stat(index) => {
                 let wanted = *labels.get(index)?;
                 stats
@@ -1060,7 +1163,7 @@ fn skill_matches(
 
 #[cfg(test)]
 mod tests {
-    use super::{ABILITY_GROUPS, ability_group, figure, is_attack};
+    use super::{ABILITY_GROUPS, ability_group, figure, is_attack, scope_group};
 
     #[test]
     fn attack_power_counts_only_damage_the_ability_deals() {
@@ -1077,6 +1180,27 @@ mod tests {
         assert_eq!(figure("-5"), Some(-5.));
         assert_eq!(figure("120 × 3"), Some(360.));
         assert_eq!(figure("Unbreakable"), None);
+    }
+
+    #[test]
+    fn effect_scopes_fold_into_broad_groups() {
+        for (scope, group) in [
+            ("", Some("Self")),
+            ("(own retinue)", Some("Own retinue")),
+            ("(this army)", Some("Own army")),
+            ("(own army)", Some("Own army")),
+            ("(when commanding)", Some("When commanding")),
+            ("(administered commandery)", Some("Administered commandery")),
+            ("(local county)", Some("Local commandery")),
+            ("(all commanderies)", Some("Faction-wide")),
+            (
+                "(only if this character is prime minister, heir or faction leader)",
+                Some("Minister"),
+            ),
+            ("(enemy armies in local commandery)", Some("Enemies")),
+        ] {
+            assert_eq!(scope_group(scope), group, "{scope}");
+        }
     }
 
     #[test]
