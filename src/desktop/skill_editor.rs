@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use gpui_component::button::ButtonVariants as _;
 
@@ -285,6 +285,24 @@ impl Editor {
         // sort by key so dedup sees each skill's copies side by side.
         entries.sort_by_cached_key(|(key, skill)| (skill.title.to_lowercase(), *key));
         entries.dedup_by_key(|(key, _)| *key);
+        // The effects the choices' abilities change, for the sort menu, before sorting
+        // so the menu lists only what can be sorted on here.
+        let stat_labels = stat_labels(catalog);
+        let sortable: BTreeSet<usize> = entries
+            .iter()
+            .filter_map(|(key, _)| skill_ability(catalog, key))
+            .flat_map(ability_stats)
+            .filter_map(|(_, label)| stat_labels.binary_search(&label.trim()).ok())
+            .collect();
+        let sort = self.skill_sort;
+        if sort != SkillSort::Name {
+            // Highest first; skills without the figure keep their order by name, after.
+            entries.sort_by_cached_key(|(key, _)| {
+                let value = skill_ability(catalog, key)
+                    .and_then(|ability| sort.value(ability, &stat_labels));
+                std::cmp::Reverse(value.map(Ordered))
+            });
+        }
         let page = self.catalog_page(Catalog::Skills, entries.len());
         let current_index = entries[page.range()]
             .iter()
@@ -411,7 +429,7 @@ impl Editor {
             .min_h_0()
             .gap_1()
             .child(self.search_box())
-            .child(self.skill_filter_bar(catalog, cx))
+            .child(self.skill_filter_bar(catalog, &stat_labels, &sortable, cx))
             .child(self.pagination(Catalog::Skills, page, cx))
             .child(self.catalog_results(Catalog::Skills, grid));
         view.child(
@@ -426,8 +444,31 @@ impl Editor {
     }
 
     /// Kind, ability type and element filters, like the career filters.
-    fn skill_filter_bar(&self, catalog: &SkillCatalog, cx: &mut Context<Self>) -> Div {
+    fn skill_filter_bar(
+        &self,
+        catalog: &SkillCatalog,
+        stat_labels: &[&str],
+        sortable: &BTreeSet<usize>,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let filters = &self.skill_filters;
+        let mut sort_choices: Vec<(SkillSort, SharedString)> = vec![
+            (SkillSort::Name, "Name".into()),
+            (SkillSort::AttackPower, "Attack power".into()),
+            (SkillSort::SplashPower, "Splash attack power".into()),
+        ];
+        sort_choices.extend(
+            sortable
+                .iter()
+                .map(|index| (SkillSort::Stat(*index), stat_labels[*index].to_owned().into())),
+        );
+        // A sort on an effect none of these choices has still shows its name.
+        if let SkillSort::Stat(index) = self.skill_sort
+            && !sortable.contains(&index)
+            && let Some(label) = stat_labels.get(index)
+        {
+            sort_choices.push((self.skill_sort, (*label).to_owned().into()));
+        }
         let mut group_choices: Vec<(Option<&'static str>, SharedString)> =
             vec![(None, "Any ability type".into())];
         group_choices.extend(
@@ -481,6 +522,13 @@ impl Editor {
                 ],
                 filters.unique,
                 |this, unique| this.skill_filters.unique = unique,
+                cx,
+            ))
+            .child(super::catalog::filter_menu(
+                "Sort by",
+                sort_choices,
+                self.skill_sort,
+                |this, sort| this.skill_sort = sort,
                 cx,
             ))
             .when(*filters != SkillFilters::default(), |row| {
@@ -788,6 +836,105 @@ impl SkillFilters {
     }
 }
 
+/// How the skill popup orders its choices: by name, or by a figure on the skill's
+/// ability card, highest first.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum SkillSort {
+    #[default]
+    Name,
+    /// Everything the ability's blows, projectiles and areas deal together.
+    AttackPower,
+    /// The splash attack's blow, or the splash area's damage.
+    SplashPower,
+    /// Another effect on the ability card, by its index in `stat_labels`.
+    Stat(usize),
+}
+
+impl SkillSort {
+    /// The figure this sort orders `ability` by, if it has one.
+    fn value(self, ability: &crate::game::skills::Ability, labels: &[&str]) -> Option<f64> {
+        let stats = ability_stats(ability);
+        let sum = |wanted: &dyn Fn(&str) -> bool| {
+            stats
+                .iter()
+                .filter(|(_, label)| wanted(label))
+                .filter_map(|(value, _)| figure(value))
+                .reduce(|a, b| a + b)
+        };
+        match self {
+            Self::Name => None,
+            Self::AttackPower => sum(&is_attack),
+            Self::SplashPower => sum(&|label| {
+                label == "Splash attack power" || label.starts_with("Splash Damage")
+            }),
+            Self::Stat(index) => {
+                let wanted = *labels.get(index)?;
+                stats
+                    .iter()
+                    .filter(|(_, label)| label.trim() == wanted)
+                    .filter_map(|(value, _)| figure(value))
+                    .reduce(f64::max)
+            }
+        }
+    }
+}
+
+/// Every stat line on an ability card, its phases' included.
+fn ability_stats(ability: &crate::game::skills::Ability) -> Vec<&(String, String)> {
+    ability
+        .stats
+        .iter()
+        .chain(ability.stages.iter().flat_map(|stage| &stage.stats))
+        .collect()
+}
+
+/// The effects abilities change, other than their attack power, sorted, so a sort can
+/// name one by index.
+fn stat_labels(catalog: &SkillCatalog) -> Vec<&str> {
+    let labels: BTreeSet<&str> = catalog
+        .abilities
+        .values()
+        .flat_map(ability_stats)
+        .map(|(_, label)| label.trim())
+        .filter(|label| !is_attack(label))
+        .collect();
+    labels.into_iter().collect()
+}
+
+/// Whether a stat line is damage the ability itself deals: a blow, projectile, explosion
+/// or area. Buffs such as "Melee Damage - Base" change the hero's own attacks instead.
+fn is_attack(label: &str) -> bool {
+    label == "Splash attack power"
+        || [
+            "Projectile damage",
+            "Explosion Damage",
+            "Area Damage",
+            "Splash Damage",
+        ]
+        .iter()
+        .any(|name| label.starts_with(name))
+}
+
+/// The number a stat line shows, as "+10%", "-5" or "120 × 3" (counted three times).
+fn figure(value: &str) -> Option<f64> {
+    let (amount, times) = value.split_once('×').unwrap_or((value, "1"));
+    let amount: f64 = amount.trim().trim_end_matches('%').parse().ok()?;
+    let times: f64 = times.trim().parse().unwrap_or(1.);
+    Some(amount * times)
+}
+
+/// An `f64` that sorts, for figures that are never NaN.
+#[derive(PartialEq, PartialOrd)]
+struct Ordered(f64);
+
+impl Eq for Ordered {}
+
+impl Ord for Ordered {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.0.total_cmp(&other.0)
+    }
+}
+
 /// The battle ability a skill grants, if any.
 fn skill_ability<'a>(
     catalog: &'a SkillCatalog,
@@ -913,7 +1060,24 @@ fn skill_matches(
 
 #[cfg(test)]
 mod tests {
-    use super::{ABILITY_GROUPS, ability_group};
+    use super::{ABILITY_GROUPS, ability_group, figure, is_attack};
+
+    #[test]
+    fn attack_power_counts_only_damage_the_ability_deals() {
+        assert!(is_attack("Splash attack power"));
+        assert!(is_attack("Area Damage (1687 armour-piercing)"));
+        assert!(is_attack("Projectile damage (0 armour-piercing)"));
+        assert!(!is_attack("Melee Damage - Base"));
+        assert!(!is_attack("Damage Resistance"));
+    }
+
+    #[test]
+    fn stat_figures_read_as_numbers() {
+        assert_eq!(figure("+10%"), Some(10.));
+        assert_eq!(figure("-5"), Some(-5.));
+        assert_eq!(figure("120 × 3"), Some(360.));
+        assert_eq!(figure("Unbreakable"), None);
+    }
 
     #[test]
     fn ability_types_fold_into_broad_groups() {

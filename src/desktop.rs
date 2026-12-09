@@ -393,6 +393,8 @@ struct Editor {
     trait_cards: lazy_cards::LazyCards,
     skill_cards: lazy_cards::LazyCards,
     skill_filters: skill_editor::SkillFilters,
+    /// How the skill popup orders its choices.
+    skill_sort: skill_editor::SkillSort,
     motion: usize,
     /// The faction name, then the primary and secondary colours.
     fields: [Entity<InputState>; 3],
@@ -680,6 +682,7 @@ impl Editor {
             trait_cards: Default::default(),
             skill_cards: Default::default(),
             skill_filters: Default::default(),
+            skill_sort: Default::default(),
             motion: 0,
             fields,
             gold_field,
