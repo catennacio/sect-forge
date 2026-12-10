@@ -27,6 +27,26 @@ const GAIN: u32 = 0x5fcf4a;
 const LOSS: u32 = 0xd05a4e;
 
 /// The tabs under the attributes on the character sheet.
+/// Where a skill tree is drawn: on the character sheet, in the skill picker (showing the
+/// previewed template if there is one), or in the picker showing the character's saved tree
+/// for comparison with a previewed template.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum TreeView {
+    Sheet,
+    Picker,
+    Saved,
+}
+
+impl TreeView {
+    fn id(self) -> &'static str {
+        match self {
+            TreeView::Sheet => "sheet",
+            TreeView::Picker => "picker",
+            TreeView::Saved => "saved",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum SheetTab {
     #[default]
@@ -148,7 +168,7 @@ impl Editor {
         let sheet_width = width.clamp(1., super::attribute_preview::SHEET_DETAILS_WIDTH * factor);
         let tree_height = (3. * NODE + 2. * ROW_GAP) * factor;
         let content = match self.sheet_tab {
-            SheetTab::Skills => self.skill_board(width, false, cx),
+            SheetTab::Skills => self.skill_board(width, TreeView::Sheet, cx),
             SheetTab::Military => self.retinue_overview(sheet_width, cx).into_any_element(),
         };
         col()
@@ -173,10 +193,12 @@ impl Editor {
     pub(super) fn skill_board(
         &self,
         available_width: f32,
-        picker: bool,
+        view: TreeView,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some((catalog, preset, saved)) = self.current_skill_tree(picker) else {
+        let picker = view != TreeView::Sheet;
+        let Some((catalog, preset, saved)) = self.current_skill_tree(view == TreeView::Picker)
+        else {
             return col()
                 .pt_2()
                 .gap_2()
@@ -195,10 +217,12 @@ impl Editor {
         let factor = self.text_size.factor();
         let count = columns.len().max(1) as f32;
         let (size, column_gap) = if picker {
-            let gap = 10. * factor;
+            let min_gap = 10. * factor;
             // Keep rare wide trees scrollable instead of shrinking nodes below a usable target.
             let node_size =
-                ((available_width - (count - 1.) * gap) / count).clamp(44., 72. * factor);
+                ((available_width - (count - 1.) * min_gap) / count).clamp(44., 80. * factor);
+            // Spread the columns so the tree spans the panel's width.
+            let gap = ((available_width - count * node_size) / (count - 1.).max(1.)).max(min_gap);
             (node_size, gap)
         } else {
             let node_size = NODE * factor;
@@ -206,7 +230,7 @@ impl Editor {
             let gap = ((width - count * node_size) / (count - 1.).max(1.)).max(8. * factor);
             (node_size, gap)
         };
-        let row_gap = if picker { 14. } else { ROW_GAP } * factor;
+        let row_gap = if picker { 28. } else { ROW_GAP } * factor;
         let cell = |node: &Node| {
             let (tier, indent) = node.position();
             let column = columns
@@ -248,7 +272,7 @@ impl Editor {
             board = board.child(connector(from, to, size, colour));
         }
         let editor = cx.weak_entity();
-        let selected = picker
+        let selected = (view == TreeView::Picker)
             .then(|| self.picker_node(preset, saved))
             .flatten()
             .map(Node::key);
@@ -262,7 +286,7 @@ impl Editor {
                     learned.contains_key(node.key()),
                     tone,
                     size,
-                    picker,
+                    view,
                     selected == Some(node.key()),
                     editor.clone(),
                     cx,
@@ -273,11 +297,7 @@ impl Editor {
             );
         }
         div()
-            .id(if picker {
-                "picker-tree-board"
-            } else {
-                "sheet-tree-board"
-            })
+            .id(SharedString::from(format!("{}-tree-board", view.id())))
             .w_full()
             .min_w_0()
             .overflow_x_scroll()
@@ -294,7 +314,7 @@ impl Editor {
         starting: bool,
         tone: u32,
         size: f32,
-        picker: bool,
+        view: TreeView,
         selected: bool,
         editor: WeakEntity<Editor>,
         cx: &mut Context<Self>,
@@ -310,7 +330,7 @@ impl Editor {
         div()
             .id(gpui::SharedString::from(format!(
                 "{}-skill-{key}",
-                if picker { "picker" } else { "sheet" }
+                view.id()
             )))
             .size(px(size))
             .rounded_full()
@@ -325,9 +345,10 @@ impl Editor {
             .when(selected, |n| n.border(px(3.)).border_color(rgb(PAPER)))
             .bg(rgb(INK))
             .overflow_hidden()
-            .when(!self.character_read_only(), |circle| {
-                circle.cursor_pointer()
-            })
+            .when(
+                view != TreeView::Saved && !self.character_read_only(),
+                |circle| circle.cursor_pointer(),
+            )
             .child(
                 div()
                     .size_full()
@@ -349,38 +370,41 @@ impl Editor {
                 SkillCard {
                     editor,
                     node: key.clone(),
-                    picker,
+                    view,
                     candidate: None,
                 }
                 .builder(),
             )
-            .when(!self.character_read_only(), |button| {
-                let activate =
-                    move |this: &mut Editor, window: &mut Window, cx: &mut Context<Editor>| {
-                        if !picker {
-                            this.open_popup(Popup::Skills, window, cx);
-                        }
-                        this.skill_node = Some(key.clone());
-                        this.skill_candidate = None;
-                        this.set_results_page(0);
-                        this.reveal_passes = super::lazy_cards::REVEAL_PASSES;
-                        cx.notify();
-                    };
-                let click = activate.clone();
-                button
-                    .tab_index(0)
-                    .focus(|s| s.border_color(rgb(PAPER)))
-                    .on_click(cx.listener(move |s, _, w, cx| {
-                        cx.stop_propagation();
-                        click(s, w, cx);
-                    }))
-                    .on_key_down(cx.listener(move |s, event: &gpui::KeyDownEvent, w, cx| {
-                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+            .when(
+                view != TreeView::Saved && !self.character_read_only(),
+                |button| {
+                    let activate =
+                        move |this: &mut Editor, window: &mut Window, cx: &mut Context<Editor>| {
+                            if view == TreeView::Sheet {
+                                this.open_popup(Popup::Skills, window, cx);
+                            }
+                            this.skill_node = Some(key.clone());
+                            this.skill_candidate = None;
+                            this.set_results_page(0);
+                            this.reveal_passes = super::lazy_cards::REVEAL_PASSES;
+                            cx.notify();
+                        };
+                    let click = activate.clone();
+                    button
+                        .tab_index(0)
+                        .focus(|s| s.border_color(rgb(PAPER)))
+                        .on_click(cx.listener(move |s, _, w, cx| {
                             cx.stop_propagation();
-                            activate(s, w, cx);
-                        }
-                    }))
-            })
+                            click(s, w, cx);
+                        }))
+                        .on_key_down(cx.listener(move |s, event: &gpui::KeyDownEvent, w, cx| {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                                cx.stop_propagation();
+                                activate(s, w, cx);
+                            }
+                        }))
+                },
+            )
     }
 }
 
@@ -439,7 +463,7 @@ fn connector(from: (f32, f32), to: (f32, f32), size: f32, colour: u32) -> Div {
 pub(super) struct SkillCard {
     editor: WeakEntity<Editor>,
     node: String,
-    picker: bool,
+    view: TreeView,
     /// A skill other than the slot's own, as previewed from the picker.
     candidate: Option<String>,
 }
@@ -450,7 +474,7 @@ impl SkillCard {
         Self {
             editor,
             node: node.to_owned(),
-            picker: true,
+            view: TreeView::Picker,
             candidate: Some(skill.to_owned()),
         }
     }
@@ -477,7 +501,7 @@ impl Render for SkillCard {
             editor.read(cx),
             &self.node,
             self.candidate.as_deref(),
-            self.picker,
+            self.view,
             false,
             Some(room),
         )
@@ -492,7 +516,7 @@ pub(super) fn skill_details(
     editor: &Editor,
     node_key: &str,
     candidate: Option<&str>,
-    picker: bool,
+    view: TreeView,
     wide: bool,
     room: Option<f32>,
 ) -> Div {
@@ -504,7 +528,8 @@ pub(super) fn skill_details(
         card.w(ui_length(380.))
     };
     {
-        let Some((catalog, preset, saved)) = editor.current_skill_tree(picker) else {
+        let Some((catalog, preset, saved)) = editor.current_skill_tree(view == TreeView::Picker)
+        else {
             return cards;
         };
         let Some(node) = preset
@@ -517,10 +542,10 @@ pub(super) fn skill_details(
         let Some(skill) = catalog.skills.get(current) else {
             return cards;
         };
-        let at_lv10 = editor.attributes_at_lv10 && !picker;
+        let at_lv10 = editor.attributes_at_lv10 && view == TreeView::Sheet;
         let starting_points = if at_lv10 {
             editor
-                .learned_levels(catalog, preset, saved, picker)
+                .learned_levels(catalog, preset, saved, view != TreeView::Sheet)
                 .get(node.key())
                 .copied()
                 .unwrap_or_default()

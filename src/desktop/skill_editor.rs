@@ -6,6 +6,7 @@ use super::*;
 use crate::{config::SkillTree, game::skills::SkillCatalog, startpos::Mode};
 
 use super::catalog::{Choice, choose};
+use super::skill_tree::TreeView;
 
 fn skill_variant(key: &str) -> String {
     let label = key.split('_').find_map(|part| match part {
@@ -156,7 +157,8 @@ impl Editor {
         } else {
             inspector_width
         };
-        let board = self.skill_board(board_panel_width - 24. * factor - 2., true, cx);
+        let board_width = board_panel_width - 24. * factor - 2.;
+        let board = self.skill_board(board_width, TreeView::Picker, cx);
         if self.skill_template_preview.is_some() {
             let existing = build.skill_trees.get(&mode);
             let mut resets = Vec::new();
@@ -166,93 +168,104 @@ impl Editor {
             if existing.is_some_and(|tree| !tree.starting_points.is_empty()) {
                 resets.push("custom starting skills");
             }
-            let node = self.picker_node(preset, None);
+            let current_title = self
+                .current_skill_tree(false)
+                .map(|(_, preset, _)| preset.title.clone());
+            let original = self.skill_board(board_width, TreeView::Saved, cx);
+            // Both trees fill their box's width; the buttons sit centred under them, level
+            // with each other, and the boxes take only the height they need.
+            let tree_panel = |title: String, caption_text: String, board: AnyElement, button| {
+                panel()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_3()
+                    .child(
+                        col()
+                            .gap_1()
+                            .child(self.heading(title, 22.))
+                            .child(caption(caption_text)),
+                    )
+                    .child(board)
+                    .child(row_ui().w_full().justify_center().child(button))
+            };
+            let visible = |preset: &crate::game::skills::Preset| {
+                preset.nodes(mode).filter(|n| n.visible()).count()
+            };
+            let current_count = self
+                .current_skill_tree(false)
+                .map_or(0, |(_, preset, _)| visible(preset));
+            let keep = Button::new("keep-template")
+                .outline()
+                .label("Keep current tree")
+                .on_click(cx.listener(|s, _, _, cx| {
+                    s.skill_template_preview = None;
+                    s.skill_node = None;
+                    s.skill_candidate = None;
+                    cx.notify();
+                }));
+            let apply = Button::new("use-template")
+                .label("Use this tree")
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    let Some(key) = s.skill_template_preview.take() else {
+                        return;
+                    };
+                    let trees = &mut s.character_mut().skill_trees;
+                    if key.is_empty() {
+                        trees.remove(&mode);
+                    } else {
+                        trees.insert(
+                            mode,
+                            SkillTree {
+                                preset: key,
+                                replacements: BTreeMap::new(),
+                                starting_points: BTreeMap::new(),
+                            },
+                        );
+                    }
+                    s.skill_node = None;
+                    s.skill_candidate = None;
+                    s.set_results_page(0);
+                    s.edited(cx);
+                }));
             return view
                 .child(
                     row_ui()
-                        .flex_1()
-                        .min_h_0()
+                        .flex_shrink_0()
                         .gap_3()
+                        .when_some(current_title, |row, title| {
+                            row.child(tree_panel(
+                                title,
+                                format!(
+                                    "Current tree · {} · {current_count} visible skills",
+                                    mode.label()
+                                ),
+                                original,
+                                keep,
+                            ))
+                        })
                         .child(
-                            panel()
-                                .flex_1()
-                                .min_w_0()
-                                .gap_2()
-                                .child(self.heading(preset.title.clone(), 22.))
-                                .child(caption(format!(
-                                    "{} · {} visible skills",
+                            tree_panel(
+                                preset.title.clone(),
+                                format!(
+                                    "Selected template · {} · {} visible skills",
                                     mode.label(),
-                                    preset.nodes(mode).filter(|n| n.visible()).count()
-                                )))
-                                .child(board)
-                                .when(!resets.is_empty(), |p| {
-                                    p.child(body(format!(
+                                    visible(preset)
+                                ),
+                                board,
+                                apply,
+                            )
+                            .when(!resets.is_empty(), |p| {
+                                p.child(
+                                    body(format!(
                                         "Applying this tree resets {} for {}.",
                                         resets.join(" and "),
                                         mode.label()
-                                    )))
-                                })
-                                .child(
-                                    row_ui()
-                                        .gap_2()
-                                        .child(
-                                            Button::new("use-template")
-                                                .label("Use this tree")
-                                                .on_click(cx.listener(move |s, _, _, cx| {
-                                                    let Some(key) = s.skill_template_preview.take()
-                                                    else {
-                                                        return;
-                                                    };
-                                                    let trees = &mut s.character_mut().skill_trees;
-                                                    if key.is_empty() {
-                                                        trees.remove(&mode);
-                                                    } else {
-                                                        trees.insert(
-                                                            mode,
-                                                            SkillTree {
-                                                                preset: key,
-                                                                replacements: BTreeMap::new(),
-                                                                starting_points: BTreeMap::new(),
-                                                            },
-                                                        );
-                                                    }
-                                                    s.skill_node = None;
-                                                    s.skill_candidate = None;
-                                                    s.set_results_page(0);
-                                                    s.edited(cx);
-                                                })),
-                                        )
-                                        .child(
-                                            Button::new("keep-template")
-                                                .outline()
-                                                .label("Keep current tree")
-                                                .on_click(cx.listener(|s, _, _, cx| {
-                                                    s.skill_template_preview = None;
-                                                    s.skill_node = None;
-                                                    s.skill_candidate = None;
-                                                    cx.notify();
-                                                })),
-                                        ),
-                                ),
-                        )
-                        .when_some(node, |row, node| {
-                            row.child(
-                                col()
-                                    .id("template-node-details")
-                                    .min_w_0()
-                                    .flex_1()
-                                    .min_h_0()
-                                    .overflow_y_scroll()
-                                    .child(super::skill_tree::skill_details(
-                                        self,
-                                        node.key(),
-                                        None,
-                                        true,
-                                        true,
-                                        None,
-                                    )),
-                            )
-                        }),
+                                    ))
+                                    .w_full()
+                                    .text_center(),
+                                )
+                            }),
+                        ),
                 )
                 .into_any_element();
         }
@@ -427,7 +440,7 @@ impl Editor {
             self,
             node.key(),
             preview,
-            true,
+            TreeView::Picker,
             true,
             None,
         ));
@@ -449,8 +462,8 @@ impl Editor {
                 .flex_1()
                 .min_h_0()
                 .gap_2()
-                .child(inspector)
-                .child(results),
+                .child(results)
+                .child(inspector),
         )
         .into_any_element()
     }
