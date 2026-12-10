@@ -64,6 +64,10 @@ const LEGENDARY_GOLD: u32 = 0xd2ab55;
 /// Height of the "ATTRIBUTES" and "TRAITS:" title rows, so they line up side by side.
 const TITLE_HEIGHT: f32 = 24.;
 
+/// Height of an attribute row and of an Officer Library equipment row, so the two columns'
+/// five rows line up side by side.
+const ROW_HEIGHT: f32 = 32.;
+
 /// In-game attribute bar and badge colours, in `Attribute::ALL` order
 /// (Authority, Expertise, Resolve, Instinct, Cunning).
 pub(super) const BAR_COLOURS: [u32; 5] = [0x967524, 0x55557c, 0x56742d, 0x8a3124, 0x255885];
@@ -399,7 +403,7 @@ impl Editor {
     fn equipment_column(&self, cx: &mut Context<Self>) -> Div {
         const ORDER: [&str; 5] = ["weapon", "armour", "mount", "follower", "accessory"];
         let factor = self.text_size.factor();
-        let worn = self.worn_equipment();
+        let worn = std::rc::Rc::new(self.worn_equipment());
         let catalog = self.equipment_catalog().ok();
         let editor = cx.weak_entity();
         let read_only = self.character_read_only();
@@ -455,8 +459,11 @@ impl Editor {
                             .text_size(ui_length(10.)),
                     )
                     .when_some(key.filter(|_| item.is_some()), |button, key| {
-                        let card =
-                            super::equipment_picker::EquipmentTooltip::new(editor.clone(), key);
+                        let card = super::equipment_picker::EquipmentTooltip::new(
+                            editor.clone(),
+                            key,
+                            worn.clone(),
+                        );
                         button.tooltip(move |_, cx| cx.new(|_| card.clone()).into())
                     })
                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -491,6 +498,7 @@ impl Editor {
                     .ok()
             })
             .unwrap_or_else(|| o.starting_ancillaries.clone());
+        let worn = std::rc::Rc::new(worn);
         let catalog = self.equipment_catalog().ok();
         let editor = cx.weak_entity();
         col()
@@ -520,11 +528,13 @@ impl Editor {
                 );
                 row_ui()
                     .id(SharedString::from(format!("{scope}-slot-{slot}")))
-                    .gap_1()
+                    .h(ui_length(ROW_HEIGHT))
+                    .gap_2()
                     .items_center()
+                    // The same size as the attribute badges beside it.
                     .child(item_badge(
                         icon,
-                        22. * self.text_size.factor(),
+                        30. * self.text_size.factor(),
                         ring,
                         INK,
                         None,
@@ -538,8 +548,11 @@ impl Editor {
                             .truncate(),
                     )
                     .when_some(key.filter(|_| item.is_some()), |row, key| {
-                        let card =
-                            super::equipment_picker::EquipmentTooltip::new(editor.clone(), key);
+                        let card = super::equipment_picker::EquipmentTooltip::new(
+                            editor.clone(),
+                            key,
+                            worn.clone(),
+                        );
                         row.tooltip(move |_, cx| cx.new(|_| card.clone()).into())
                     })
             }))
@@ -694,6 +707,7 @@ impl Editor {
             // As in the game: the element badge spans the label and the bar beside it.
             row_ui()
                 .id(SharedString::from(format!("{scope}-attribute-bar-{i}")))
+                .min_h(ui_length(ROW_HEIGHT))
                 .items_center()
                 .gap_2()
                 .child(
@@ -762,6 +776,7 @@ impl Editor {
                                     )
                                     .child(
                                         caption(format!("{value}"))
+                                            .line_height(ui_length(16.))
                                             .text_color(rgb(if value > 100. {
                                                 GOLD
                                             } else {

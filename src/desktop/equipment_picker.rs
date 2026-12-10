@@ -270,11 +270,17 @@ impl Editor {
 pub(super) struct EquipmentTooltip {
     editor: WeakEntity<Editor>,
     key: String,
+    /// The loadout of the character wearing the item, which decides which sets light up.
+    worn: std::rc::Rc<BTreeMap<String, String>>,
 }
 
 impl EquipmentTooltip {
-    pub(super) fn new(editor: WeakEntity<Editor>, key: String) -> Self {
-        Self { editor, key }
+    pub(super) fn new(
+        editor: WeakEntity<Editor>,
+        key: String,
+        worn: std::rc::Rc<BTreeMap<String, String>>,
+    ) -> Self {
+        Self { editor, key, worn }
     }
 }
 
@@ -283,7 +289,7 @@ impl Render for EquipmentTooltip {
         let Some(editor) = self.editor.upgrade() else {
             return super::hover_card::frame().w(ui_length(360.));
         };
-        item_details(editor.read(cx), &self.key, false)
+        item_details(editor.read(cx), &self.key, &self.worn, false)
     }
 }
 
@@ -308,7 +314,7 @@ pub(super) fn selection_panel_for(
                 item.armour_model_note(editor.equipment_filters.mode),
                 |c, n| c.child(body(n).text_color(rgb(JADE))),
             )
-            .child(item_details(editor, key, true))
+            .child(item_details(editor, key, worn, true))
             .children(
                 item.sets
                     .iter()
@@ -346,7 +352,12 @@ pub(super) fn selection_panel_for(
 
 /// An item as the game's item card shows it. `wide` fills the container instead of a
 /// hover card's width.
-pub(super) fn item_details(editor: &Editor, key: &str, wide: bool) -> Div {
+pub(super) fn item_details(
+    editor: &Editor,
+    key: &str,
+    worn: &BTreeMap<String, String>,
+    wide: bool,
+) -> Div {
     use super::hover_card::{FLAVOUR, divider, frame, game_effect_lines};
     let card = frame().gap_2();
     let card = if wide {
@@ -477,12 +488,11 @@ pub(super) fn item_details(editor: &Editor, key: &str, wide: bool) -> Div {
                     .children(item.sets.iter().map(|set| {
                         // As in the game, a set's name lights up only once the
                         // character wears enough of it for a bonus.
-                        let tone =
-                            if set_bonus_active(set, &editor.character().starting_ancillaries) {
-                                SET_GREEN
-                            } else {
-                                MUTED
-                            };
+                        let tone = if set_bonus_active(set, worn) {
+                            SET_GREEN
+                        } else {
+                            MUTED
+                        };
                         body(set.title.to_uppercase())
                             .font_weight(gpui::FontWeight::BOLD)
                             .text_color(rgb(tone))
