@@ -952,7 +952,7 @@ impl Editor {
                 .filter(|(_, o)| matches(o))
                 .filter(|(_, o)| self.court_class.is_none_or(|class| o.subtype == class))
                 .collect();
-            self.sort_officers(court, |entry| entry.1, self.court_sort)
+            self.sort_officers(court, |entry| entry.1, self.court_sort, self.court_at_lv10)
                 .into_iter()
                 .map(|(index, o)| {
                     let buttons = vec![
@@ -988,6 +988,7 @@ impl Editor {
                         o,
                         Some(CardOpens::Project(Seat::Court(index))),
                         buttons,
+                        self.court_at_lv10,
                         cx,
                     )
                 })
@@ -1057,6 +1058,7 @@ impl Editor {
                         &self.config.founder,
                         Some(CardOpens::Project(Seat::Founder)),
                         vec![super::officer_card::founder_badge()],
+                        self.court_at_lv10,
                         cx,
                     ))
             })
@@ -1113,7 +1115,14 @@ impl Editor {
                     .prefix(gpui::div().text_color(rgb(super::GOLD)).child("⌕"))
                     .w_full(),
             )
-            .child(self.class_filter("court", self.court_class, Editor::set_court_class, cx))
+            .child(self.class_filter(
+                "court",
+                self.court_class,
+                Editor::set_court_class,
+                self.court_at_lv10,
+                |s| s.court_at_lv10 = !s.court_at_lv10,
+                cx,
+            ))
             .child(self.officer_sort_buttons(
                 "court",
                 self.court_sort,

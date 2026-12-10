@@ -97,6 +97,7 @@ impl Editor {
         o: &Officer,
         opens: Option<CardOpens>,
         buttons: Vec<gpui::AnyElement>,
+        at_lv10: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let class = CLASSES
@@ -135,7 +136,7 @@ impl Editor {
         });
         // Packed to the left with an equal gap either side of Traits, which takes only the
         // width its names need.
-        let attributes = self.officer_attributes(o, founder);
+        let attributes = self.officer_attributes(o, founder, at_lv10);
         let rolled = attributes.as_ref().is_ok_and(|stats| stats.rolled_traits);
         let columns = row_ui()
             .flex_1()

@@ -718,12 +718,15 @@ impl Editor {
         self.report_officer_action(result, cx);
     }
 
-    /// Filter officers by class. Selecting the active class clears the filter.
+    /// Filter officers by class. Selecting the active class clears the filter. A Lv10 chip
+    /// at the end shows the list at rank 10; `toggle_lv10` switches it.
     pub(super) fn class_filter(
         &self,
         scope: &str,
         current: Option<&'static str>,
         set: fn(&mut Editor, Option<&'static str>),
+        at_lv10: bool,
+        toggle_lv10: fn(&mut Editor),
         cx: &mut Context<Self>,
     ) -> Div {
         let width = super::ui_length(FILTER_BUTTON_WIDTH);
@@ -735,6 +738,7 @@ impl Editor {
             SortKey::Name | SortKey::Total => None,
         });
         row_ui()
+            .w_full()
             .gap_1()
             .items_center()
             .flex_wrap()
@@ -764,6 +768,26 @@ impl Editor {
                 .child(gpui::div().truncate().child(class.1))
                 .on_click(cx.listener(move |s, _, _, cx| s.pick_class(set, Some(class.0), cx)))
             }))
+            .child(
+                // Pushed to the row's far end.
+                control(format!("{scope}-at-lv10"), at_lv10)
+                    .h(super::ui_length(24.))
+                    .px_2()
+                    .ml_auto()
+                    .rounded_full()
+                    .child("Lv10")
+                    .tooltip(|window, cx| {
+                        gpui_component::tooltip::Tooltip::new(
+                            "Show every officer at level 10, with every skill in their tree learned",
+                        )
+                        .build(window, cx)
+                    })
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        toggle_lv10(s);
+                        s.set_results_page(0);
+                        cx.notify();
+                    })),
+            )
     }
 
     /// Picks a list's class, or every class when the active one is clicked again.
@@ -867,6 +891,7 @@ impl Editor {
         entries: Vec<T>,
         officer: impl Fn(&T) -> &Officer,
         sort: OfficerSort,
+        at_lv10: bool,
     ) -> Vec<T> {
         let Some((stat, ascending)) = sort else {
             return entries;
@@ -885,7 +910,7 @@ impl Editor {
             SortKey::Stat(attribute) => Some(attribute),
         };
         let value = |officer: &Officer| {
-            self.officer_attributes(officer, false)
+            self.officer_attributes(officer, false, at_lv10)
                 .ok()
                 .map(|preview| match stat {
                     Some(attribute) => {
@@ -933,7 +958,12 @@ impl Editor {
                     .then_some((id, officer, class))
             })
             .collect::<Vec<_>>();
-        let entries = self.sort_officers(entries, |entry| entry.1, self.library_sort);
+        let entries = self.sort_officers(
+            entries,
+            |entry| entry.1,
+            self.library_sort,
+            self.library_at_lv10,
+        );
         let page = self.catalog_page(Catalog::Characters, entries.len());
         self.catalog_column()
             .gap_2()
@@ -985,6 +1015,8 @@ impl Editor {
                 "library",
                 self.library_class,
                 Editor::set_library_class,
+                self.library_at_lv10,
+                |s| s.library_at_lv10 = !s.library_at_lv10,
                 cx,
             ))
             .child(self.officer_sort_buttons(
@@ -1044,6 +1076,7 @@ impl Editor {
             officer,
             None,
             vec![choose.into_any_element()],
+            self.library_at_lv10,
             cx,
         )
     }
@@ -1134,6 +1167,7 @@ impl Editor {
             officer,
             Some(super::officer_card::CardOpens::Library(id)),
             buttons,
+            self.library_at_lv10,
             cx,
         )
     }

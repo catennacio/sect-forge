@@ -104,11 +104,13 @@ impl Editor {
 
     /// An officer's starting attributes, as the editor previews them. The game starts the
     /// founder from the faction leader's template and court officers from a generic
-    /// officer's, so the seat matters.
+    /// officer's, so the seat matters. With `at_lv10`, every skill the officer's tree can
+    /// reach by rank 10 counts at its highest level.
     pub(super) fn officer_attributes(
         &self,
         officer: &crate::config::Officer,
         founder: bool,
+        at_lv10: bool,
     ) -> Result<StartingAttributes, String> {
         self.attributes_for(
             &officer.character,
@@ -116,7 +118,7 @@ impl Editor {
             officer.legendary,
             &officer.attributes,
             officer.starting_rank.unwrap_or(1),
-            false,
+            at_lv10,
         )
     }
 
@@ -610,7 +612,7 @@ impl Editor {
                 .ml_1()
                 .rounded_full()
                 .text_size(ui_length(11.))
-                .child("At lv10")
+                .child("Lv10")
                 .tooltip(|window, cx| {
                     gpui_component::tooltip::Tooltip::new(
                         "Show the attributes at level 10, with every skill in the tree learned",

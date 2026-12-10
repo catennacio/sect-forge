@@ -380,6 +380,10 @@ struct Editor {
     court_sort: officer_library::OfficerSort,
     /// The Roster court list's class filter (a class subtype), or every class.
     court_class: Option<&'static str>,
+    /// The Officer Library and the Roster court show officers at rank 10, with every
+    /// reachable skill learned; each list sorts by what it shows.
+    library_at_lv10: bool,
+    court_at_lv10: bool,
     workshop_scroll: ScrollHandle,
     scale_factor: f32,
     app_icon: Option<Arc<RenderImage>>,
@@ -676,6 +680,8 @@ impl Editor {
             library_class: None,
             court_sort: None,
             court_class: None,
+            library_at_lv10: false,
+            court_at_lv10: false,
             popup_drag: None,
             workshop_scroll: ScrollHandle::new(),
             scale_factor: window.scale_factor(),
