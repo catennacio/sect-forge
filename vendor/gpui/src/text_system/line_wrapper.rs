@@ -65,7 +65,10 @@ impl LineWrapper {
                             }
                         } else {
                             // CJK may not be space separated, e.g.: `Hello world你好世界`
-                            if c != ' ' && first_non_whitespace_ix.is_some() {
+                            if c != ' '
+                                && !Self::is_closing_punctuation(c)
+                                && first_non_whitespace_ix.is_some()
+                            {
                                 last_candidate_ix = ix;
                                 last_candidate_width = width;
                             }
@@ -161,6 +164,16 @@ impl LineWrapper {
         }
 
         line
+    }
+
+    /// Punctuation that closes what comes before it, so a line never starts with it.
+    pub(crate) fn is_closing_punctuation(c: char) -> bool {
+        matches!(
+            c,
+            ')' | ']' | '}' | '!' | '?' | ';' | '"' | '\u{201D}' | '\u{2019}' | '\u{00BB}' | '\u{2026}'
+                | '\u{3001}' | '\u{3002}' | '\u{FF0C}' | '\u{FF09}' | '\u{300D}' | '\u{300F}'
+                | '\u{3011}' | '\u{FF01}' | '\u{FF1F}' | '\u{FF1B}' | '\u{FF1A}'
+        )
     }
 
     /// Any character in this list should be treated as a word character,
