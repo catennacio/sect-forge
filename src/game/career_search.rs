@@ -15,6 +15,20 @@ pub struct CareerEffect {
     army_upkeep: bool,
 }
 
+/// What an effect changes, from its description without the value, such as "Food
+/// production" for "%+n% food production". None for a description that is only the value.
+pub(crate) fn effect_topic(template: &str) -> Option<String> {
+    let mut topic = effect_text(template);
+    for slot in ["%+n%", "%n%", "%+n", "%n"] {
+        topic = topic.replace(slot, "");
+    }
+    let topic =
+        topic.trim_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '+' | '−' | '-'));
+    let mut chars = topic.chars();
+    let first = chars.next()?;
+    Some(first.to_uppercase().collect::<String>() + chars.as_str())
+}
+
 fn words(text: &str) -> String {
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
@@ -26,19 +40,10 @@ fn words(text: &str) -> String {
 
 impl CareerEffect {
     pub(super) fn new(key: &str, value: f32, scope: &str, template: &str, label: String) -> Self {
-        let mut topic = effect_text(template);
-        let percent = topic.contains("%+n%") || topic.contains("%n%");
-        let numeric = topic.contains("%+n") || topic.contains("%n");
-        for slot in ["%+n%", "%n%", "%+n", "%n"] {
-            topic = topic.replace(slot, "");
-        }
-        let topic =
-            topic.trim_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '+' | '−' | '-'));
-        let mut chars = topic.chars();
-        let topic = match chars.next() {
-            Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-            None => key.replace('_', " "),
-        };
+        let text = effect_text(template);
+        let percent = text.contains("%+n%") || text.contains("%n%");
+        let numeric = text.contains("%+n") || text.contains("%n");
+        let topic = effect_topic(template).unwrap_or_else(|| key.replace('_', " "));
         let target = words(&format!("{topic} {key}"));
         let army_upkeep = target.contains("upkeep")
             && target.split_whitespace().any(|word| {
@@ -112,7 +117,7 @@ pub(crate) enum Scope {
 }
 
 impl Scope {
-    fn matches(self, scope: &str) -> bool {
+    pub(crate) fn matches(self, scope: &str) -> bool {
         match self {
             Self::Any => true,
             Self::Faction => {
@@ -167,12 +172,12 @@ pub(crate) enum Sort {
 
 impl Sort {
     /// Whether the order follows the matching effects' values.
-    fn by_effect(self) -> bool {
+    pub(crate) fn by_effect(self) -> bool {
         matches!(self, Self::Lowest | Self::Highest)
     }
 
     // Qualitative effects have no magnitude and follow numeric effects in either order.
-    fn compare(self, a: Option<f32>, b: Option<f32>) -> Ordering {
+    pub(crate) fn compare(self, a: Option<f32>, b: Option<f32>) -> Ordering {
         match (self, a, b) {
             (Self::Name | Self::LowestPoints | Self::HighestPoints, ..) | (_, None, None) => {
                 Ordering::Equal

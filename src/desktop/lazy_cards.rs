@@ -38,15 +38,6 @@ impl LazyCards {
         self.window.contains(&index)
     }
 
-    pub fn height(&self, key: &str) -> Option<f32> {
-        self.heights.get(key).copied()
-    }
-
-    /// The last measured card width, if any.
-    pub fn width(&self) -> Option<f32> {
-        (self.width > 0.).then_some(self.width)
-    }
-
     /// An `on_children_prepainted` callback that follows which cards are near the visible
     /// area and records the heights of cards that rendered in full. `keys` lists the
     /// cards in child order; `cards` picks this list's state out of the editor.
@@ -177,10 +168,4 @@ pub(super) fn reveal_selection(
             });
         });
     }
-}
-
-/// Text lines needed for `text` in a card `width` pixels wide.
-pub(super) fn lines(text: &str, width: f32, factor: f32) -> f32 {
-    let per_line = (width / (7. * factor)).max(20.);
-    (text.chars().count() as f32 / per_line).ceil().max(1.)
 }

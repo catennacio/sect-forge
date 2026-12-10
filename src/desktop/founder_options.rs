@@ -212,11 +212,11 @@ impl Editor {
         // Careers without point data follow, in name order, either way.
         match filters.sort {
             Sort::LowestPoints => entries.sort_by_cached_key(|entry| {
-                self.career_points(&entry.career.key)
+                self.attribute_points(&entry.career.key)
                     .map_or((1, 0), |p| (0, p))
             }),
             Sort::HighestPoints => entries.sort_by_cached_key(|entry| {
-                self.career_points(&entry.career.key)
+                self.attribute_points(&entry.career.key)
                     .map_or((1, 0), |p| (0, -p))
             }),
             _ => {}
@@ -456,8 +456,8 @@ impl Editor {
         CLASSES.iter().find(|class| class.0 == subtype)
     }
 
-    /// The attribute points a career adds in the current campaign mode, summed.
-    fn career_points(&self, key: &str) -> Option<i64> {
+    /// The attribute points a career or trait adds in the current campaign mode, summed.
+    pub(super) fn attribute_points(&self, key: &str) -> Option<i64> {
         self.character_catalog()
             .ok()
             .and_then(|catalog| catalog.attributes.as_ref().ok())
@@ -492,7 +492,7 @@ impl Editor {
             n => format!("{n} effects"),
         };
         // The attribute points the career adds in the current campaign mode.
-        let points = self.career_points(key);
+        let points = self.attribute_points(key);
         let effects = match points {
             Some(points) => format!("{effects} · {points} points"),
             None => effects,

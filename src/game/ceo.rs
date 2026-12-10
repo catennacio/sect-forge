@@ -23,6 +23,13 @@ pub(super) const REPLACEMENT_LOC: &str = "text/db/ui_text_replacements__.loc";
 pub struct EffectLine {
     pub label: String,
     pub scope: Option<String>,
+    /// The game's scope key, such as "character_to_force_own", for filtering by scope.
+    pub scope_key: String,
+    /// What the effect changes, such as "Food production", for filtering by effect.
+    pub topic: String,
+    /// The effect's amount, for sorting; None for an effect with no number, such as
+    /// "Enables: Scare".
+    pub value: Option<f32>,
     pub icon: Option<(usize, String)>,
     pub priority: i64,
 }
@@ -62,16 +69,26 @@ pub(super) fn effect_line(
     details: Option<&(Option<(usize, String)>, i64)>,
 ) -> Option<EffectLine> {
     let label = replace_terms(&format_effect(template, value, "")?, labels);
+    let text = effect_text(template);
+    let numeric = text.contains("%n") || text.contains("%+n");
+    let amount = numeric.then_some(value).filter(|v| v.is_finite());
+    let topic = super::career_search::effect_topic(template)
+        .map(|topic| replace_terms(&topic, labels))
+        .unwrap_or_else(|| label.clone());
     // The game shows no scope line for effects on the character itself.
     if scope == "character_to_character_own" {
         let (icon, priority) = details.cloned().unwrap_or((None, 0));
         return Some(EffectLine {
             label,
             scope: None,
+            scope_key: scope.to_owned(),
+            topic,
+            value: amount,
             icon,
             priority,
         });
     }
+    let scope_key = scope.to_owned();
     let scope = labels
         .get(&format!("campaign_effect_scopes_localised_text_{scope}"))
         .map(|text| strip_markup(&replace_terms(text, labels)))
@@ -85,6 +102,9 @@ pub(super) fn effect_line(
     Some(EffectLine {
         label,
         scope,
+        scope_key,
+        topic,
+        value: amount,
         icon,
         priority,
     })

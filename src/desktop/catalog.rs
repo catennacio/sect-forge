@@ -54,16 +54,6 @@ pub(super) fn filter_menu<T: Copy + Eq + 'static, L: Into<SharedString>>(
     )
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum CatalogView {
-    List,
-    Grid,
-}
-
-impl CatalogView {
-    pub const ALL: [(Self, &'static str); 2] = [(Self::List, "List"), (Self::Grid, "Grid")];
-}
-
 pub(super) const TRAIT_CATEGORIES: [(TraitCategory, &str, u32); 7] = [
     (TraitCategory::Resolve, "Resolve", 0x85aa78),
     (TraitCategory::Cunning, "Cunning", 0x7aaac4),
@@ -108,7 +98,7 @@ impl Catalog {
     }
 
     /// Results per page. Portraits, traits, careers and equipment scroll as one list.
-    pub fn page_size(self, _view: CatalogView) -> usize {
+    pub fn page_size(self) -> usize {
         match self {
             Self::Portraits | Self::Traits | Self::Careers | Self::Skills | Self::Equipment => {
                 usize::MAX
@@ -191,28 +181,26 @@ impl CatalogPage {
 
 #[cfg(test)]
 mod tests {
-    use super::{Catalog, CatalogPage, CatalogView};
+    use super::{Catalog, CatalogPage};
 
     #[test]
     fn page_sizes_follow_the_results_layout() {
-        for view in [CatalogView::List, CatalogView::Grid] {
-            for catalog in [
-                Catalog::Portraits,
-                Catalog::Traits,
-                Catalog::Careers,
-                Catalog::Equipment,
-            ] {
-                let page = CatalogPage::new(3, catalog.page_size(view), 1375);
-                assert_eq!(page.range(), 0..1375);
-                assert_eq!(
-                    page.summary(catalog.label()),
-                    format!("1375 {}", catalog.label())
-                );
-            }
-            for catalog in [Catalog::Workshop, Catalog::Characters] {
-                assert_eq!(catalog.page_size(view), 40);
-                assert_eq!(CatalogPage::new(1, 40, 122).range(), 40..80);
-            }
+        for catalog in [
+            Catalog::Portraits,
+            Catalog::Traits,
+            Catalog::Careers,
+            Catalog::Equipment,
+        ] {
+            let page = CatalogPage::new(3, catalog.page_size(), 1375);
+            assert_eq!(page.range(), 0..1375);
+            assert_eq!(
+                page.summary(catalog.label()),
+                format!("1375 {}", catalog.label())
+            );
+        }
+        for catalog in [Catalog::Workshop, Catalog::Characters] {
+            assert_eq!(catalog.page_size(), 40);
+            assert_eq!(CatalogPage::new(1, 40, 122).range(), 40..80);
         }
     }
 

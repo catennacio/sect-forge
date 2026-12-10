@@ -23,6 +23,7 @@ use gpui_component::{
     color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState},
     input::{Input, InputEvent, InputState},
     scroll::{Scrollbar, ScrollbarAxis, ScrollbarShow},
+    select::{SearchableVec, Select, SelectEvent, SelectState},
 };
 use rpfm_lib::files::{Container, pack::Pack};
 
@@ -64,7 +65,7 @@ use text_size::{TextSize, ui_length};
 #[cfg(any(windows, target_os = "macos"))]
 mod updater;
 mod warlord_picker;
-use catalog::{Catalog, CatalogPage, CatalogView, RARITIES, TRAIT_CATEGORIES};
+use catalog::{Catalog, CatalogPage, RARITIES, TRAIT_CATEGORIES};
 use equipment_picker::EquipmentFilters;
 use folders::Folder;
 use game_font::GameHeadingFont;
@@ -330,7 +331,12 @@ struct Editor {
     skill_template_preview: Option<String>,
     skill_candidate: Option<String>,
     trait_category: Option<TraitCategory>,
-    trait_view: CatalogView,
+    /// The trait popup's Scope filter: traits with an effect at this scope.
+    trait_scope: game::career_search::Scope,
+    /// The trait popup's Sort by choice.
+    trait_sort: game::career_search::Sort,
+    /// The trait clicked in the trait popup, shown in full beside the cards.
+    trait_candidate: Option<String>,
     /// The career clicked in the career popup, shown in full beside the cards.
     career_candidate: Option<String>,
     career_filters: game::career_search::CareerFilters,
@@ -655,7 +661,9 @@ impl Editor {
             skill_template_preview: None,
             skill_candidate: None,
             trait_category: None,
-            trait_view: CatalogView::Grid,
+            trait_scope: Default::default(),
+            trait_sort: Default::default(),
+            trait_candidate: None,
             career_candidate: None,
             career_filters: Default::default(),
             portrait_filters: PortraitFilters::default(),
@@ -2969,7 +2977,7 @@ impl Editor {
             )
     }
 
-    fn traits(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn traits(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if self.library.is_none() {
             return self.game_notice(cx);
         }
@@ -2981,11 +2989,50 @@ impl Editor {
             Err(error) => return notice(error.to_owned(), GOLD).into_any_element(),
         };
         let query = self.query(cx);
-        let entries = traits
+        // As in the career popup: a searchable menu of what trait effects change.
+        let editor = cx.weak_entity();
+        let effect_picker = window.use_keyed_state(
+            ("trait-effect", traits.as_ptr() as usize),
+            cx,
+            |window, cx| {
+                cx.subscribe(
+                    &cx.entity(),
+                    move |_, _, _: &SelectEvent<SearchableVec<String>>, cx| {
+                        let _ = editor.update(cx, |this, cx| {
+                            this.set_results_page(0);
+                            cx.notify();
+                        });
+                    },
+                )
+                .detach();
+                let topics: std::collections::BTreeSet<_> = traits
+                    .iter()
+                    .flat_map(|item| &item.lines)
+                    .map(|line| line.topic.clone())
+                    .collect();
+                SelectState::new(
+                    SearchableVec::new(topics.into_iter().collect::<Vec<_>>()),
+                    None,
+                    window,
+                    cx,
+                )
+                .searchable(true)
+            },
+        );
+        let topic = effect_picker.read(cx).selected_value().cloned();
+        let topic = topic.as_deref();
+        let mut entries = traits
             .iter()
             .filter(|item| {
                 self.trait_category
                     .is_none_or(|category| item.category == Some(category))
+            })
+            .filter(|item| {
+                (topic.is_none() && self.trait_scope == game::career_search::Scope::Any)
+                    || item
+                        .lines
+                        .iter()
+                        .any(|line| self.trait_effect_matches(line, topic))
             })
             .filter(|item| {
                 let mut fields = vec![
@@ -2997,99 +3044,283 @@ impl Editor {
                 matches_text(&query, &fields)
             })
             .collect::<Vec<_>>();
+        // As in the career popup. Traits with nothing to sort by follow, in name order.
+        match self.trait_sort {
+            game::career_search::Sort::Name => {}
+            game::career_search::Sort::LowestPoints => entries.sort_by_cached_key(|item| {
+                self.attribute_points(&item.key).map_or((1, 0), |p| (0, p))
+            }),
+            game::career_search::Sort::HighestPoints => entries.sort_by_cached_key(|item| {
+                self.attribute_points(&item.key).map_or((1, 0), |p| (0, -p))
+            }),
+            sort => {
+                let mut keyed: Vec<_> = entries
+                    .into_iter()
+                    .map(|item| {
+                        let value = self
+                            .trait_sort_line(item, topic)
+                            .and_then(|line| line.value);
+                        (value, item)
+                    })
+                    .collect();
+                keyed.sort_by(|a, b| sort.compare(a.0, b.0));
+                entries = keyed.into_iter().map(|(_, item)| item).collect();
+            }
+        }
         let page = self.catalog_page(Catalog::Traits, entries.len());
-        let columns = if window.viewport_size().width < px(900. * self.text_size.factor()) {
-            1
-        } else if window.viewport_size().width >= px(1200. * self.text_size.factor()) {
-            3
-        } else {
-            2
-        };
-        let picks = self.character().starting_traits.iter().map(|key| {
-            let item = traits.iter().find(|item| item.key == *key);
-            let issue = item.map_or_else(
-                || Some("Unavailable in this campaign".into()),
-                |t| {
-                    t.selection_issue(
-                        self.config.character_family(),
-                        self.character(),
-                        traits,
-                        self.historical_donor()
-                            .map_or(&[][..], game::historical_builds::Build::traits),
+        let columns = self.choice_columns(window);
+        let chosen = &self.character().starting_traits;
+        // A clicked card shows in full on the right; otherwise the last trait chosen does.
+        let shown = self
+            .trait_candidate
+            .as_deref()
+            .or(chosen.last().map(String::as_str))
+            .and_then(|key| traits.iter().find(|item| item.key == key));
+        let previewing = shown.is_some_and(|item| !chosen.contains(&item.key));
+        let picks = chosen
+            .iter()
+            .map(|key| {
+                let item = traits.iter().find(|item| item.key == *key);
+                let issue = item.map_or_else(
+                    || Some("Unavailable in this campaign".into()),
+                    |t| {
+                        t.selection_issue(
+                            self.config.character_family(),
+                            self.character(),
+                            traits,
+                            self.historical_donor()
+                                .map_or(&[][..], game::historical_builds::Build::traits),
+                        )
+                    },
+                );
+                let key = key.clone();
+                let card = item.map(|_| {
+                    hover_card::HoverCard::new(
+                        cx.weak_entity(),
+                        hover_card::Subject::Trait(key.clone()),
                     )
-                },
-            );
-            let key = key.clone();
-            let card = item.map(|_| {
-                hover_card::HoverCard::new(
-                    cx.weak_entity(),
-                    hover_card::Subject::Trait(key.clone()),
-                )
-            });
-            control(format!("remove-{key}"), true)
-                .when_some(card, |chip, card| chip.tooltip(card.builder()))
-                .gap_2()
-                .child(div().size(px(22.)).child(picture(
-                    item.and_then(|t| self.catalog_art(t.icon_source, t.icon.as_deref()?)),
-                    "◇",
-                    ObjectFit::Contain,
-                )))
-                .child(item.map_or_else(|| key.clone(), |t| t.title.clone()))
-                .when_some(issue, |chip, reason| {
-                    chip.child(caption(reason).text_color(rgb(CINNABAR)))
-                })
-                .child("×")
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.character_mut()
-                        .starting_traits
-                        .retain(|item| item != &key);
-                    this.edited(cx);
-                }))
-        });
-        self.catalog_column().gap_2()
-            .child(panel().p_2().gap_1()
-                .child(row_ui().justify_between().items_center().gap_3()
-                    .child(self.heading("Starting traits", 20.))
-                    .child(caption(format!("{} / 3 selected", self.character().starting_traits.len()))))
-                .child(body("Choose up to three traits, including one physical trait. Leave empty to keep the campaign defaults."))
-                .child(row_ui().gap_2().flex_wrap().children(picks)))
-            .child(self.catalog_search(Catalog::Traits, cx))
-            .child(row_ui().gap_2().flex_wrap()
-                .children(std::iter::once((None, "All", MUTED))
-                    .chain(TRAIT_CATEGORIES.map(|(category, label, tone)| (Some(category), label, tone)))
-                    .map(|(category, label, tone)| {
-                        control(format!("trait-category-{label}"), self.trait_category == category)
-                            .h(ui_length(30.)).gap_2()
-                            .when(category.is_some(), |filter| filter.child(dot(tone, 7.)))
-                            .child(label)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.trait_category = category;
-                                this.set_results_page(0);
-                                cx.notify();
-                            }))
-                    })))
-            .child(self.pagination(Catalog::Traits, page, cx))
-            .child(self.catalog_results(Catalog::Traits, col().gap_2()
-                .when(self.trait_view == CatalogView::Grid, |grid| grid.grid().grid_cols(columns).items_start())
-                .children(entries[page.range()].iter().enumerate().map(|(index, item)| {
-                    if self.trait_cards.shows(index) {
-                        self.trait_card(item, traits, cx)
-                    } else {
-                        self.trait_placeholder(item)
-                    }
-                }))
-                .on_children_prepainted(self.trait_cards.track(
-                    entries[page.range()].iter().map(|item| item.key.clone()).collect(),
+                });
+                control(format!("trait-chip-{key}"), true)
+                    .when_some(card, |chip, card| chip.tooltip(card.builder()))
+                    .gap_2()
+                    .child(div().size(px(22.)).child(picture(
+                        item.and_then(|t| self.catalog_art(t.icon_source, t.icon.as_deref()?)),
+                        "◇",
+                        ObjectFit::Contain,
+                    )))
+                    .child(item.map_or_else(|| key.clone(), |t| t.title.clone()))
+                    .when_some(issue, |chip, reason| {
+                        chip.child(caption(reason).text_color(rgb(CINNABAR)))
+                    })
+                    // Only the × removes the trait; clicking the chip shows it in the side
+                    // panel, as clicking its card does.
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("remove-{key}")))
+                            .px_1()
+                            .cursor_pointer()
+                            .hover(|cross| cross.text_color(rgb(CINNABAR)))
+                            .child("×")
+                            .on_click(cx.listener({
+                                let key = key.clone();
+                                move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.character_mut()
+                                        .starting_traits
+                                        .retain(|item| item != &key);
+                                    this.edited(cx);
+                                }
+                            })),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.trait_candidate = Some(key.clone());
+                        cx.notify();
+                    }))
+            })
+            .collect::<Vec<_>>();
+        let grid = col()
+            .gap_2()
+            .when(columns > 1, |grid| {
+                grid.grid().grid_cols(columns).items_start()
+            })
+            .children(
+                entries[page.range()]
+                    .iter()
+                    .enumerate()
+                    .map(|(index, item)| {
+                        if self.trait_cards.shows(index) {
+                            self.trait_card(
+                                item,
+                                traits,
+                                shown.map(|t| t.key.as_str()),
+                                &query,
+                                topic,
+                                cx,
+                            )
+                        } else {
+                            self.trait_placeholder(item)
+                        }
+                    }),
+            )
+            .on_children_prepainted(
+                self.trait_cards.track(
+                    entries[page.range()]
+                        .iter()
+                        .map(|item| item.key.clone())
+                        .collect(),
                     |editor| &mut editor.trait_cards,
                     cx,
+                ),
+            )
+            .when(entries.is_empty(), |element| {
+                element.child(notice("No matching traits.", MUTED))
+            });
+        let categories = row_ui().gap_2().flex_wrap().children(
+            std::iter::once((None, "All", MUTED))
+                .chain(
+                    TRAIT_CATEGORIES.map(|(category, label, tone)| (Some(category), label, tone)),
+                )
+                .map(|(category, label, tone)| {
+                    control(
+                        format!("trait-category-{label}"),
+                        self.trait_category == category,
+                    )
+                    .h(ui_length(30.))
+                    .gap_2()
+                    .when(category.is_some(), |filter| filter.child(dot(tone, 7.)))
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.trait_category = category;
+                        this.set_results_page(0);
+                        cx.notify();
+                    }))
+                }),
+        );
+        // As in the career popup.
+        let filter_bar = {
+            use game::career_search::{Scope, Sort};
+            use gpui_component::button::ButtonVariants as _;
+            let filtered =
+                topic.is_some() || self.trait_scope != Scope::Any || self.trait_sort != Sort::Name;
+            let effect_picker = effect_picker.clone();
+            row_ui()
+                .gap_2()
+                .flex_wrap()
+                .items_end()
+                .child(
+                    col()
+                        .w(ui_length(190.))
+                        .gap_1()
+                        .child(caption("Stat or effect"))
+                        .child(
+                            Select::new(&effect_picker)
+                                .small()
+                                .w_full()
+                                .menu_width(ui_length(340.))
+                                .placeholder("Any stat or effect")
+                                .search_placeholder("Find a stat or effect")
+                                .cleanable(true),
+                        ),
+                )
+                .child(catalog::filter_menu(
+                    "Scope",
+                    vec![
+                        (Scope::Any, "Any scope"),
+                        (Scope::Personal, "Character"),
+                        (Scope::Army, "Own army or retinue"),
+                        (Scope::Commandery, "Administered commandery"),
+                        (Scope::Faction, "Faction-wide"),
+                        (Scope::Minister, "As minister"),
+                    ],
+                    self.trait_scope,
+                    |this, v| this.trait_scope = v,
+                    cx,
                 ))
-            .when(entries.is_empty(), |element| element.child(notice("No matching traits.", MUTED)))
-            ))
+                .child(catalog::filter_menu(
+                    "Sort by",
+                    vec![
+                        (Sort::Name, "Trait name"),
+                        (Sort::Lowest, "Lowest matching value"),
+                        (Sort::Highest, "Highest matching value"),
+                        (Sort::HighestPoints, "Highest total points"),
+                        (Sort::LowestPoints, "Lowest total points"),
+                    ],
+                    self.trait_sort,
+                    |this, v| this.trait_sort = v,
+                    cx,
+                ))
+                .when(filtered, |row| {
+                    row.child(
+                        Button::new("clear-trait-filters")
+                            .ghost()
+                            .small()
+                            .label("Reset filters")
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                effect_picker.update(cx, |picker, cx| {
+                                    picker.set_selected_index(None, window, cx)
+                                });
+                                this.trait_scope = Default::default();
+                                this.trait_sort = Default::default();
+                                this.set_results_page(0);
+                                cx.notify();
+                            })),
+                    )
+                })
+        };
+        let results = col()
+            .min_w_0()
+            .flex_1()
+            .min_h_0()
+            .gap_1()
+            .child(self.search_box())
+            .child(categories)
+            .child(filter_bar)
+            .child(self.pagination(Catalog::Traits, page, cx))
+            .child(self.catalog_results(Catalog::Traits, grid));
+        let detail = match shown {
+            Some(item) => self.trait_detail(item, traits, cx).into_any_element(),
+            None => body("Click a trait to see it in full here.").into_any_element(),
+        };
+        self.catalog_column()
+            .gap_2()
+            .child(
+                panel()
+                    .p_2()
+                    .gap_1()
+                    .child(
+                        row_ui()
+                            .justify_between()
+                            .items_center()
+                            .gap_3()
+                            .child(self.heading("Starting traits", 20.))
+                            .child(caption(format!("{} / 3 selected", chosen.len()))),
+                    )
+                    .child(body("Choose up to three traits, including one physical trait. Leave empty to keep the campaign defaults."))
+                    .child(row_ui().gap_2().flex_wrap().children(picks)),
+            )
+            .child(
+                // As in the skill and career popups: the traits on the left, the inspected one
+                // on the right.
+                row_ui().flex_1().min_h_0().gap_2().child(results).child(
+                    skill_editor::selection_panel(
+                        "selected-trait",
+                        if previewing {
+                            "PREVIEW TRAIT"
+                        } else {
+                            "SELECTED TRAIT"
+                        },
+                        None,
+                        detail,
+                    )
+                    .build(),
+                ),
+            )
             .into_any_element()
     }
 
-    /// A trait card, laid out like the career cards. Only its button adds or removes it.
-    fn trait_card(&self, item: &Trait, traits: &[Trait], cx: &mut Context<Self>) -> Stateful<Div> {
+    /// The trait in the side panel: whether it can be taken, the button that adds or removes
+    /// it, the classes that can have it, then the trait as its hover card shows it.
+    fn trait_detail(&self, item: &Trait, traits: &[Trait], cx: &mut Context<Self>) -> Div {
         let selected = self.character().starting_traits.contains(&item.key);
         let family = self.config.character_family();
         let issue = item.selection_issue(
@@ -3111,12 +3342,79 @@ impl Editor {
             5 => "All five classes".to_owned(),
             _ => classes.join(", "),
         };
+        let reason = issue
+            .or_else(|| (!selected && full).then(|| "Three traits are already selected".into()));
+        let key = item.key.clone();
+        col()
+            .gap_2()
+            .child(caption(access))
+            .when(!selected, |detail| {
+                detail.when_some(reason, |detail, reason| {
+                    detail.child(caption(reason).text_color(rgb(CINNABAR)))
+                })
+            })
+            .child(
+                Button::new("toggle-trait")
+                    .when(selected, |button| button.outline())
+                    .disabled(!selected && !can_add)
+                    .label(if selected {
+                        format!("Remove {}", item.title)
+                    } else {
+                        format!("Add {}", item.title)
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let traits = &mut this.character_mut().starting_traits;
+                        if let Some(at) = traits.iter().position(|item| item == &key) {
+                            traits.remove(at);
+                        } else if traits.len() < 3 {
+                            traits.push(key.clone());
+                        } else {
+                            return;
+                        }
+                        this.edited(cx);
+                    })),
+            )
+            .child(hover_card::subject_details(
+                self,
+                &hover_card::Subject::Trait(item.key.clone()),
+                true,
+            ))
+    }
+
+    /// Compact trait summary, the size of a skill card. Hovering shows the full trait;
+    /// clicking shows it in the side panel, where it can be added or removed. An effect that
+    /// matches the search is the one summarised, highlighted.
+    fn trait_card(
+        &self,
+        item: &Trait,
+        traits: &[Trait],
+        shown: Option<&str>,
+        query: &str,
+        topic: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let selected = self.character().starting_traits.contains(&item.key);
+        let available = selected
+            || (self.character().starting_traits.len() < 3
+                && item
+                    .selection_issue(
+                        self.config.character_family(),
+                        self.character(),
+                        traits,
+                        self.historical_donor()
+                            .map_or(&[][..], game::historical_builds::Build::traits),
+                    )
+                    .is_none());
         let key = item.key.clone();
         let kind = if item.physical {
             "Physical"
         } else {
             "Personality"
         };
+        let current = if selected { "Selected · " } else { "" };
+        let points = self
+            .attribute_points(&item.key)
+            .filter(|points| *points != 0);
         let category = TRAIT_CATEGORIES
             .iter()
             .find(|(category, _, _)| Some(*category) == item.category);
@@ -3124,20 +3422,45 @@ impl Editor {
             .icon
             .as_deref()
             .and_then(|path| self.catalog_art(item.icon_source, path));
-        panel()
-            .id(SharedString::from(format!("trait-{key}")))
-            .min_w_0()
-            .px_3()
-            .py_2()
-            .gap_2()
-            .when(selected, |card| card.border_color(rgb(GOLD)))
-            .when(!selected && !can_add, |card| card.opacity(0.62))
+        let searched = !query.trim().is_empty();
+        // With an effect, scope or value sort chosen, the effect that matches them; otherwise
+        // the first effect the search matches.
+        let scoped = (topic.is_some()
+            || self.trait_scope != game::career_search::Scope::Any
+            || self.trait_sort.by_effect())
+        .then(|| {
+            self.trait_sort_line(item, topic)
+                .map(|line| line.label.as_str())
+        })
+        .flatten();
+        let (summary, matched) = match scoped.or_else(|| {
+            item.effects
+                .iter()
+                .find(|effect| searched && matches_text(query, &[effect.as_str()]))
+                .map(String::as_str)
+        }) {
+            Some(effect) => (effect, true),
+            None => match item.effects.first() {
+                Some(effect) => (effect.as_str(), false),
+                None => (item.description.as_str(), false),
+            },
+        };
+        let button = Button::new(SharedString::from(format!("trait-choice-{key}")))
+            .outline()
+            .w_full()
+            .h(ui_length(72.))
+            .justify_start()
+            .px_2()
+            .overflow_hidden()
+            .selected(shown == Some(key.as_str()))
             .child(
                 row_ui()
+                    .w_full()
                     .min_w_0()
-                    .gap_3()
-                    .items_start()
-                    .child(div().size(px(38.)).flex_shrink_0().child(picture(
+                    .items_center()
+                    .gap_2()
+                    .when(!available, |card| card.opacity(0.62))
+                    .child(div().size(ui_length(30.)).flex_shrink_0().child(picture(
                         icon,
                         "◇",
                         ObjectFit::Contain,
@@ -3146,93 +3469,93 @@ impl Editor {
                         col()
                             .flex_1()
                             .min_w_0()
-                            .gap_1()
+                            .items_start()
                             .child(
                                 body(item.title.clone())
-                                    .text_color(rgb(PAPER))
-                                    .font_weight(gpui::FontWeight::SEMIBOLD),
+                                    .w_full()
+                                    .truncate()
+                                    .text_color(rgb(if selected { GOLD } else { PAPER })),
                             )
-                            .child(row_ui().gap_2().flex_wrap().child(caption(kind)).when_some(
-                                category,
-                                |line, (_, label, tone)| {
-                                    line.child(caption(*label).text_color(rgb(*tone)))
-                                },
-                            )),
-                    )
-                    .child(
-                        Button::new("select-trait")
-                            .outline()
-                            .small()
-                            .compact()
-                            .selected(selected)
-                            .disabled(!selected && !can_add)
-                            .label(if selected { "Remove" } else { "Select" })
-                            .when(!selected && full && issue.is_none(), |button| {
-                                button.tooltip("Three traits are already selected")
-                            })
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                let traits = &mut this.character_mut().starting_traits;
-                                if let Some(at) = traits.iter().position(|item| item == &key) {
-                                    traits.remove(at);
-                                } else if traits.len() < 3 {
-                                    traits.push(key.clone());
-                                } else {
-                                    return;
-                                }
-                                this.edited(cx);
-                            })),
+                            .child(
+                                row_ui()
+                                    .w_full()
+                                    .min_w_0()
+                                    .items_center()
+                                    .gap_1()
+                                    .child(caption(format!("{current}{kind}")).flex_shrink_0())
+                                    .when_some(category, |line, (_, label, tone)| {
+                                        line.child(caption("·"))
+                                            .child(dot(*tone, 7.))
+                                            .child(caption(*label).flex_shrink_0())
+                                    })
+                                    // The attribute points the trait adds, as career cards show.
+                                    .when_some(points, |line, points| {
+                                        line.child(
+                                            caption(format!("· {points} points"))
+                                                .min_w_0()
+                                                .truncate(),
+                                        )
+                                    }),
+                            )
+                            .child(
+                                caption(summary.to_owned())
+                                    .w_full()
+                                    .truncate()
+                                    .when(matched, |text| text.text_color(rgb(GOLD))),
+                            ),
                     ),
             )
-            .child(caption(access))
-            .when_some(issue, |card, reason| {
-                card.child(caption(reason).text_color(rgb(GOLD)))
-            })
-            .when(!item.description.is_empty(), |card| {
-                card.child(body(item.description.clone()))
-            })
-            .child(
-                col()
-                    .gap_1()
-                    .font_weight(gpui::FontWeight::NORMAL)
-                    .text_size(ui_length(12.))
-                    .text_color(rgb(PAPER))
-                    .children(item.effects.iter().map(|effect| {
-                        row_ui()
-                            .gap_2()
-                            .items_start()
-                            .child(div().flex_shrink_0().text_color(rgb(GOLD)).child("•"))
-                            .child(div().flex_1().min_w_0().child(effect.clone()))
-                    }))
-                    .when(item.effects.is_empty(), |effects| {
-                        effects.child(caption("No listed gameplay modifiers"))
-                    }),
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.trait_candidate = Some(key.clone());
+                cx.notify();
+            }));
+        div()
+            .id(SharedString::from(format!(
+                "trait-choice-hover-{}",
+                item.key
+            )))
+            .w_full()
+            .min_w_0()
+            .child(button)
+            .tooltip(
+                hover_card::HoverCard::new(
+                    cx.weak_entity(),
+                    hover_card::Subject::Trait(item.key.clone()),
+                )
+                .builder(),
             )
     }
 
-    /// An empty card with the measured (or estimated) height of a trait card.
+    /// The trait effect its card summarises: the first that matches the effect and scope
+    /// filters, or with Sort by on a value, the matching effect that sorts first.
+    fn trait_sort_line<'a>(
+        &self,
+        item: &'a Trait,
+        topic: Option<&str>,
+    ) -> Option<&'a game::EffectLine> {
+        let mut matching = item
+            .lines
+            .iter()
+            .filter(|line| self.trait_effect_matches(line, topic));
+        if self.trait_sort.by_effect() {
+            matching.min_by(|a, b| self.trait_sort.compare(a.value, b.value))
+        } else {
+            matching.next()
+        }
+    }
+
+    /// Whether a trait effect is of the chosen kind, if any, and at the chosen scope.
+    fn trait_effect_matches(&self, line: &game::EffectLine, topic: Option<&str>) -> bool {
+        topic.is_none_or(|topic| line.topic == topic) && self.trait_scope.matches(&line.scope_key)
+    }
+
+    /// An empty card the size of a trait card out of view.
     fn trait_placeholder(&self, item: &Trait) -> Stateful<Div> {
-        let height = self.trait_cards.height(&item.key).unwrap_or_else(|| {
-            let factor = self.text_size.factor();
-            let width = self.trait_cards.width().unwrap_or(300. * factor);
-            let lines = |text: &str| lazy_cards::lines(text, width, factor);
-            let description = if item.description.is_empty() {
-                0.
-            } else {
-                lines(&item.description) * 20.
-            };
-            let effects = item
-                .effects
-                .iter()
-                .map(|effect| lines(effect) * 17.)
-                .sum::<f32>()
-                .max(17.);
-            (80. + description + effects) * factor
-        });
         panel()
-            .id(SharedString::from(format!("trait-{}", item.key)))
+            .id(SharedString::from(format!("trait-choice-{}", item.key)))
             .min_w_0()
             .p_0()
-            .h(px(height))
+            .h(ui_length(72.))
     }
 
     /// The loading overlay's heading: what kind of work is running.
@@ -3691,6 +4014,7 @@ impl Editor {
         self.skill_template_preview = None;
         self.skill_candidate = None;
         self.career_candidate = None;
+        self.trait_candidate = None;
         self.set_character_tab(CharacterTab::Identity);
         self.set_results_page(0);
         self.clear_search(window, cx);
@@ -3765,7 +4089,9 @@ impl Editor {
 
     /// Don't save: puts the project back as it was when the popup opened, then closes it.
     fn cancel_popup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.popup_history.len() > 1 {
+        // Popups without Undo keep only the opening state, so check for changes rather
+        // than for recorded steps.
+        if self.popup_changed() {
             // Undo straight back to the opening state in one step.
             self.popup_history.truncate(1);
             self.popup_history
@@ -3795,7 +4121,8 @@ impl Editor {
                     | Popup::Equipment(_)
                     | Popup::Skills
                     | Popup::Military
-                    | Popup::Portrait,
+                    | Popup::Portrait
+                    | Popup::Traits,
                 _
             ))
         )
@@ -3834,6 +4161,7 @@ impl Editor {
         self.config = previous;
         self.skill_candidate = None;
         self.career_candidate = None;
+        self.trait_candidate = None;
         self.skill_template_preview = None;
         self.inspecting = None;
         // Name boxes hold their own text; show the restored names. The founder's portrait
@@ -4103,40 +4431,13 @@ impl Editor {
             )
     }
 
-    fn catalog_view(&self, catalog: Catalog) -> CatalogView {
-        if catalog == Catalog::Careers {
-            CatalogView::Grid
-        } else {
-            self.trait_view
-        }
-    }
-
-    fn catalog_search(&self, catalog: Catalog, cx: &mut Context<Self>) -> Div {
-        row_ui()
-            .gap_2()
-            .items_center()
-            .child(div().flex_1().min_w_0().child(self.search_box()))
-            .children(CatalogView::ALL.map(|(view, label)| {
-                control(
-                    format!("{}-view-{label}", catalog.label()),
-                    self.catalog_view(catalog) == view,
-                )
-                .child(label)
-                .on_click(cx.listener(move |editor, _, _, cx| {
-                    editor.trait_view = view;
-                    editor.set_results_page(0);
-                    cx.notify();
-                }))
-            }))
-    }
-
     fn catalog_page(&self, catalog: Catalog, length: usize) -> CatalogPage {
         let page = if catalog == Catalog::Workshop {
             self.workshop_page
         } else {
             self.results_page
         };
-        CatalogPage::new(page, catalog.page_size(self.catalog_view(catalog)), length)
+        CatalogPage::new(page, catalog.page_size(), length)
     }
 
     fn pagination(
