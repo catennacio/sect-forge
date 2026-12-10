@@ -3,9 +3,9 @@ use super::catalog::filter_menu;
 use super::officer_card::CardOpens;
 use super::ui_length;
 use super::{
-    Attribute, Button, CINNABAR, CLASSES, Career, Catalog, CatalogView, CharacterTab, Context, Div,
-    Editor, Entity, GOLD, Gender, Input, InputEvent, InputState, PAPER, SharedString, Stateful,
-    Window, body, caption, col, control, name_generator, notice, panel, px, rgb, row_ui,
+    Attribute, Button, CINNABAR, CLASSES, Career, Catalog, CharacterTab, Context, Div, Editor,
+    Entity, GOLD, Gender, Input, InputEvent, InputState, PAPER, SharedString, Stateful, Window,
+    body, caption, col, control, name_generator, notice, panel, px, rgb, row_ui,
 };
 use crate::game::career_search::{self, CareerMatch, Direction, Scope, Sort};
 use crate::{
@@ -208,14 +208,171 @@ impl Editor {
         let filters = self.career_filters;
         let filtered = topic.is_some() || filters != Default::default();
         // The chosen career keeps its place; opening the popup scrolls to it.
-        let entries = filters.results(careers, &query, topic);
+        let mut entries = filters.results(careers, &query, topic);
+        // Careers without point data follow, in name order, either way.
+        match filters.sort {
+            Sort::LowestPoints => entries.sort_by_cached_key(|entry| {
+                self.career_points(&entry.career.key)
+                    .map_or((1, 0), |p| (0, p))
+            }),
+            Sort::HighestPoints => entries.sort_by_cached_key(|entry| {
+                self.career_points(&entry.career.key)
+                    .map_or((1, 0), |p| (0, -p))
+            }),
+            _ => {}
+        }
         let page = self.catalog_page(Catalog::Careers, entries.len());
         let chosen_index = entries[page.range()]
             .iter()
             .position(|entry| Some(entry.career.key.as_str()) == selected);
-        let grid = self.career_view == CatalogView::Grid;
         // The selected career panel takes about a third of the width.
         let columns = self.choice_columns(window);
+        // A clicked card shows in full on the right until it is chosen or another is clicked.
+        let candidate = self
+            .career_candidate
+            .as_deref()
+            .filter(|key| Some(*key) != selected)
+            .and_then(|key| careers.iter().find(|career| career.key == key));
+        let grid = col()
+            .gap_2()
+            .when(columns > 1, |grid| {
+                grid.grid().grid_cols(columns).items_start()
+            })
+            .children(
+                entries[page.range()]
+                    .iter()
+                    .enumerate()
+                    .map(|(index, career)| {
+                        if self.career_cards.shows(index) {
+                            self.career_entry(career, cx)
+                        } else {
+                            self.career_placeholder(&career.career.key)
+                        }
+                    }),
+            )
+            .on_children_prepainted(
+                self.career_cards.track_revealing(
+                    entries[page.range()]
+                        .iter()
+                        .map(|entry| entry.career.key.clone())
+                        .collect(),
+                    |editor| &mut editor.career_cards,
+                    chosen_index,
+                    &self.career_scroll,
+                    self.reveal_passes,
+                    cx,
+                ),
+            )
+            .when(entries.is_empty(), |grid| {
+                grid.child(body("No careers match this search and these filters."))
+            });
+        let filter_bar = row_ui()
+            .gap_2()
+            .flex_wrap()
+            .items_end()
+            .child(
+                col()
+                    .w(ui_length(190.))
+                    .gap_1()
+                    .child(caption("Stat or effect"))
+                    .child(
+                        Select::new(&effect_picker)
+                            .small()
+                            .w_full()
+                            .menu_width(ui_length(340.))
+                            .placeholder("Any stat or effect")
+                            .search_placeholder("Find a stat or effect")
+                            .cleanable(true),
+                    ),
+            )
+            .child(filter_menu(
+                "Scope",
+                vec![
+                    (Scope::Any, "Any scope"),
+                    (Scope::Personal, "Character"),
+                    (Scope::Army, "Own army or retinue"),
+                    (Scope::Commandery, "Administered commandery"),
+                    (Scope::Faction, "Faction-wide"),
+                    (Scope::Minister, "As minister"),
+                ],
+                filters.scope,
+                |this, v| this.career_filters.scope = v,
+                cx,
+            ))
+            .child(filter_menu(
+                "Modifier",
+                vec![
+                    (Direction::Any, "Any modifier"),
+                    (Direction::Decrease, "Decrease"),
+                    (Direction::Increase, "Increase"),
+                ],
+                filters.direction,
+                |this, v| this.career_filters.direction = v,
+                cx,
+            ))
+            .child(filter_menu(
+                "Sort by",
+                vec![
+                    (Sort::Name, "Career name"),
+                    (Sort::Lowest, "Lowest matching value"),
+                    (Sort::Highest, "Highest matching value"),
+                    (Sort::HighestPoints, "Highest total points"),
+                    (Sort::LowestPoints, "Lowest total points"),
+                ],
+                filters.sort,
+                |this, v| this.career_filters.sort = v,
+                cx,
+            ))
+            .when(filtered, |row| {
+                row.child(
+                    Button::new("clear-career-filters")
+                        .ghost()
+                        .small()
+                        .label("Reset filters")
+                        .on_click(cx.listener(move |editor, _, window, cx| {
+                            effect_picker.update(cx, |picker, cx| {
+                                picker.set_selected_index(None, window, cx)
+                            });
+                            editor.career_filters = Default::default();
+                            editor.set_results_page(0);
+                            cx.notify();
+                        })),
+                )
+            });
+        let shown = candidate.or(chosen);
+        let mut detail = col().gap_2();
+        if let Some(career) = candidate {
+            let key = career.key.clone();
+            detail = detail.child(caption(format!("Current · {current}"))).child(
+                Button::new("apply-career")
+                    .label(format!("Use {}", career.title))
+                    .on_click(cx.listener(move |editor, _, _, cx| {
+                        editor.character_mut().starting_career = Some(key.clone());
+                        editor.career_candidate = None;
+                        editor.edited(cx);
+                    })),
+            );
+        }
+        detail = detail.child(match shown {
+            Some(career) => super::hover_card::subject_details(
+                self,
+                &super::hover_card::Subject::Career(career.key.clone()),
+                true,
+            )
+            .into_any_element(),
+            None => body(current.to_owned())
+                .text_color(rgb(tone))
+                .into_any_element(),
+        });
+        let results = col()
+            .min_w_0()
+            .flex_1()
+            .min_h_0()
+            .gap_1()
+            .child(self.search_box())
+            .child(filter_bar)
+            .child(self.pagination(Catalog::Careers, page, cx))
+            .child(self.catalog_results(Catalog::Careers, grid));
         self.catalog_column()
             .gap_2()
             .child(
@@ -229,6 +386,14 @@ impl Editor {
                         gpui::div()
                             .id("current-career")
                             .child(body(current.to_owned()).text_color(rgb(tone)))
+                            // Clicking the current career puts it back in the side panel.
+                            .when(candidate.is_some(), |text| {
+                                text.cursor_pointer()
+                                    .on_click(cx.listener(|editor, _, _, cx| {
+                                        editor.career_candidate = None;
+                                        cx.notify();
+                                    }))
+                            })
                             .when_some(
                                 selected.filter(|key| careers.iter().any(|c| c.key == *key)),
                                 |text, key| {
@@ -256,251 +421,151 @@ impl Editor {
                         )
                     }),
             )
-            .child(self.catalog_search(Catalog::Careers, cx))
             .child(
-                row_ui()
-                    .gap_2()
-                    .flex_wrap()
-                    .items_end()
-                    .child(
-                        col()
-                            .w(ui_length(190.))
-                            .gap_1()
-                            .child(caption("Stat or effect"))
-                            .child(
-                                Select::new(&effect_picker)
-                                    .small()
-                                    .w_full()
-                                    .menu_width(ui_length(340.))
-                                    .placeholder("Any stat or effect")
-                                    .search_placeholder("Find a stat or effect")
-                                    .cleanable(true),
-                            ),
+                // As in the skill popup: the careers on the left, the inspected one on the right.
+                row_ui().flex_1().min_h_0().gap_2().child(results).child(
+                    super::skill_editor::selection_panel(
+                        "selected-career",
+                        if candidate.is_some() {
+                            "PREVIEW CAREER"
+                        } else {
+                            "SELECTED CAREER"
+                        },
+                        None,
+                        detail,
                     )
-                    .child(filter_menu(
-                        "Scope",
-                        vec![
-                            (Scope::Any, "Any scope"),
-                            (Scope::Personal, "Character"),
-                            (Scope::Army, "Own army or retinue"),
-                            (Scope::Commandery, "Administered commandery"),
-                            (Scope::Faction, "Faction-wide"),
-                            (Scope::Minister, "As minister"),
-                        ],
-                        filters.scope,
-                        |this, v| this.career_filters.scope = v,
-                        cx,
-                    ))
-                    .child(filter_menu(
-                        "Modifier",
-                        vec![
-                            (Direction::Any, "Any modifier"),
-                            (Direction::Decrease, "Decrease"),
-                            (Direction::Increase, "Increase"),
-                        ],
-                        filters.direction,
-                        |this, v| this.career_filters.direction = v,
-                        cx,
-                    ))
-                    .child(filter_menu(
-                        "Sort by",
-                        vec![
-                            (Sort::Name, "Career name"),
-                            (Sort::Lowest, "Lowest matching value"),
-                            (Sort::Highest, "Highest matching value"),
-                        ],
-                        filters.sort,
-                        |this, v| this.career_filters.sort = v,
-                        cx,
-                    ))
-                    .when(filtered, |row| {
-                        row.child(
-                            Button::new("clear-career-filters")
-                                .ghost()
-                                .small()
-                                .label("Reset filters")
-                                .on_click(cx.listener(move |editor, _, window, cx| {
-                                    effect_picker.update(cx, |picker, cx| {
-                                        picker.set_selected_index(None, window, cx)
-                                    });
-                                    editor.career_filters = Default::default();
-                                    editor.set_results_page(0);
-                                    cx.notify();
-                                })),
-                        )
-                    }),
-            )
-            .child(self.pagination(Catalog::Careers, page, cx))
-            .child(
-                // As in the portrait popup: the careers on the left, the chosen one on the right.
-                row_ui()
-                    .flex_1()
-                    .min_h_0()
-                    .gap_4()
-                    .child(
-                        self.catalog_results(
-                            Catalog::Careers,
-                            col()
-                                .gap_2()
-                                .when(grid, |results| {
-                                    results.grid().grid_cols(columns).items_start()
-                                })
-                                .children(entries[page.range()].iter().enumerate().map(
-                                    |(index, career)| {
-                                        if self.career_cards.shows(index) {
-                                            self.career_entry(career, grid, cx)
-                                        } else {
-                                            self.career_placeholder(career.career, grid)
-                                        }
-                                    },
-                                ))
-                                .on_children_prepainted(
-                                    self.career_cards.track_revealing(
-                                        entries[page.range()]
-                                            .iter()
-                                            .map(|entry| entry.career.key.clone())
-                                            .collect(),
-                                        |editor| &mut editor.career_cards,
-                                        chosen_index,
-                                        &self.career_scroll,
-                                        self.reveal_passes,
-                                        cx,
-                                    ),
-                                )
-                                .when(entries.is_empty(), |sheet| {
-                                    sheet.child(body(
-                                        "No careers match this search and these filters.",
-                                    ))
-                                }),
-                        ),
-                    )
-                    .child(
-                        super::skill_editor::selection_panel(
-                            "selected-career",
-                            "SELECTED CAREER",
-                            None,
-                            match chosen {
-                                Some(career) => super::hover_card::subject_details(
-                                    self,
-                                    &super::hover_card::Subject::Career(career.key.clone()),
-                                    true,
-                                ),
-                                None => body(current.to_owned()).text_color(rgb(tone)),
-                            },
-                        )
-                        .build(),
-                    ),
+                    .build(),
+                ),
             )
             .into_any_element()
     }
 
-    /// An empty card with the measured (or estimated) height of a career card out of view.
-    fn career_placeholder(&self, career: &Career, grid: bool) -> Stateful<Div> {
-        let height = self.career_cards.height(&career.key).unwrap_or_else(|| {
-            // Rough estimate from text length until the card has been measured.
-            let factor = self.text_size.factor();
-            let width = self.career_cards.width().unwrap_or(300. * factor);
-            let lines = |text: &str| super::lazy_cards::lines(text, width, factor);
-            let description = if career.description.is_empty() {
-                0.
-            } else {
-                lines(&career.description) * 20.
-            };
-            let effects = career
-                .effects
-                .iter()
-                .map(|effect| lines(&effect.label) * 17.)
-                .sum::<f32>()
-                .max(17.);
-            (if grid { 64. } else { 52. }) * factor + (description + effects) * factor
-        });
-        panel()
-            .id(SharedString::from(career.key.clone()))
-            .min_w_0()
-            .p_0()
-            .h(px(height))
+    /// The class of the historical character a career belongs to, from the campaign's
+    /// character templates.
+    pub(super) fn career_class(
+        &self,
+        key: &str,
+    ) -> Option<&'static (&'static str, &'static str, &'static str, u32)> {
+        let subtype = self
+            .character_catalog()
+            .ok()?
+            .historical
+            .as_ref()
+            .ok()?
+            .career_class(key)?;
+        CLASSES.iter().find(|class| class.0 == subtype)
     }
 
-    /// A career card showing its description and every effect, like the trait cards.
-    /// Effects that match the current search or effect filter are highlighted.
-    fn career_entry(
-        &self,
-        entry: &CareerMatch,
-        grid: bool,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    /// The attribute points a career adds in the current campaign mode, summed.
+    fn career_points(&self, key: &str) -> Option<i64> {
+        self.character_catalog()
+            .ok()
+            .and_then(|catalog| catalog.attributes.as_ref().ok())
+            .and_then(|attributes| attributes.ceo_points(key, self.attribute_mode))
+            .map(|points| points.iter().sum::<f64>().round() as i64)
+    }
+
+    /// An empty card the size of a career card out of view.
+    fn career_placeholder(&self, key: &str) -> Stateful<Div> {
+        panel()
+            .id(SharedString::from(format!("career-choice-{key}")))
+            .min_w_0()
+            .p_0()
+            .h(ui_length(72.))
+    }
+
+    /// Compact career summary, the size of a skill card. Hovering shows the full career;
+    /// clicking shows it in the side panel. A summary effect that matches the current
+    /// search or effect filter is highlighted.
+    fn career_entry(&self, entry: &CareerMatch, cx: &mut Context<Self>) -> Stateful<Div> {
         let career = entry.career;
         let key = &career.key;
         let chosen = self.character().starting_career.as_ref() == Some(key);
-        let historical_name = key
+        let inspected = self.career_candidate.as_ref() == Some(key);
+        let narrowed = entry.effects.len() < career.effects.len();
+        let historical = key
             .split_once("_career_historical_")
             .map(|(_, name)| words(name));
-        let narrowed = entry.effects.len() < career.effects.len();
+        let effects = match career.effects.len() {
+            0 => "No listed modifiers".to_owned(),
+            1 => "1 effect".to_owned(),
+            n => format!("{n} effects"),
+        };
+        // The attribute points the career adds in the current campaign mode.
+        let points = self.career_points(key);
+        let effects = match points {
+            Some(points) => format!("{effects} · {points} points"),
+            None => effects,
+        };
+        let tone = historical
+            .as_ref()
+            .and_then(|_| self.career_class(key))
+            .map(|class| class.3);
+        let current = if chosen { "Current · " } else { "" };
+        // The historical character's name, then their class dot, then the effects.
+        let (lead, tags) = match historical {
+            Some(name) => (Some(format!("{current}{name}")), format!("· {effects}")),
+            None => (None, format!("{current}{effects}")),
+        };
+        let (summary, matched) = match entry.effects.first() {
+            Some(effect) if narrowed => (effect.label.as_str(), true),
+            _ => match career.effects.first() {
+                Some(effect) => (effect.label.as_str(), false),
+                None => (career.description.as_str(), false),
+            },
+        };
         let select_key = key.clone();
-        panel()
-            .id(SharedString::from(key.clone()))
-            .min_w_0()
-            .px_3()
-            .py_2()
-            .gap_2()
-            .when(chosen, |entry| entry.border_color(rgb(GOLD)))
-            .child(
-                row_ui()
-                    .min_w_0()
-                    .gap_2()
-                    .items_start()
-                    .child(
-                        col()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                body(career.title.clone())
-                                    .text_color(rgb(PAPER))
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .line_height(ui_length(17.)),
-                            )
-                            .when_some(historical_name, |name, donor| {
-                                name.child(caption(donor).line_height(ui_length(17.)))
-                            }),
-                    )
-                    .child(
-                        Button::new("select-career")
-                            .outline()
-                            .small()
-                            .compact()
-                            .selected(chosen)
-                            .label(if chosen { "Selected" } else { "Select" })
-                            .on_click(cx.listener(move |editor, _, _, cx| {
-                                editor.character_mut().starting_career = Some(select_key.clone());
-                                editor.edited(cx);
-                            })),
-                    ),
-            )
-            .when(!career.description.is_empty(), |details| {
-                details.child(body(career.description.clone()))
-            })
+        let button = Button::new(SharedString::from(format!("career-choice-{key}")))
+            .outline()
+            .w_full()
+            .h(ui_length(72.))
+            .justify_start()
+            .px_2()
+            .overflow_hidden()
+            .selected(inspected || (self.career_candidate.is_none() && chosen))
             .child(
                 col()
-                    .gap_1()
-                    .when(!grid, |effects| effects.pl_1())
-                    .children(career.effects.iter().map(|effect| {
-                        let matched =
-                            narrowed && entry.effects.iter().any(|m| std::ptr::eq(*m, effect));
+                    .w_full()
+                    .min_w_0()
+                    .items_start()
+                    .child(
+                        body(career.title.clone())
+                            .w_full()
+                            .truncate()
+                            .text_color(rgb(PAPER)),
+                    )
+                    .child(
                         row_ui()
-                            .gap_2()
-                            .items_start()
-                            .child(caption("•").text_color(rgb(GOLD)).flex_shrink_0())
-                            .child(
-                                body(effect.label.clone())
-                                    .flex_1()
-                                    .min_w_0()
-                                    .text_size(ui_length(12.))
-                                    .text_color(rgb(if matched { GOLD } else { PAPER })),
-                            )
-                    }))
-                    .when(career.effects.is_empty(), |details| {
-                        details.child(caption("No listed gameplay modifiers"))
-                    }),
+                            .w_full()
+                            .min_w_0()
+                            .items_center()
+                            .gap_1()
+                            .when_some(lead, |line, lead| line.child(caption(lead).flex_shrink_0()))
+                            .when_some(tone, |line, tone| line.child(super::dot(tone, 7.)))
+                            .child(caption(tags).flex_1().min_w_0().truncate()),
+                    )
+                    .child(
+                        caption(summary.to_owned())
+                            .w_full()
+                            .truncate()
+                            .when(matched, |text| text.text_color(rgb(GOLD))),
+                    ),
+            )
+            .on_click(cx.listener(move |editor, _, _, cx| {
+                editor.career_candidate = Some(select_key.clone());
+                cx.notify();
+            }));
+        gpui::div()
+            .id(SharedString::from(format!("career-choice-hover-{key}")))
+            .w_full()
+            .min_w_0()
+            .child(button)
+            .tooltip(
+                super::hover_card::HoverCard::new(
+                    cx.weak_entity(),
+                    super::hover_card::Subject::Career(key.clone()),
+                )
+                .builder(),
             )
     }
 

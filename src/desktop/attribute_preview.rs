@@ -228,9 +228,25 @@ impl Editor {
                             .items_center()
                             .flex_wrap()
                             .child(
-                                caption(role.to_uppercase())
-                                    .text_size(ui_length(12.))
-                                    .text_color(rgb(PAPER)),
+                                div()
+                                    .id("sheet-class")
+                                    .child(
+                                        caption(role.to_uppercase())
+                                            .text_size(ui_length(12.))
+                                            .text_color(rgb(PAPER)),
+                                    )
+                                    // Edit mode has the class buttons to hover instead.
+                                    .when(read_only, |text| {
+                                        text.tooltip(
+                                            super::hover_card::HoverCard::new(
+                                                cx.weak_entity(),
+                                                super::hover_card::Subject::Class(
+                                                    character.subtype.clone(),
+                                                ),
+                                            )
+                                            .builder(),
+                                        )
+                                    }),
                             )
                             // The view-only sheet hides its switches but keeps their room, so
                             // Edit doesn't shift the layout.

@@ -225,6 +225,16 @@ fn personal_item<'a>(key: &'a str, equipment: &EquipmentCatalog) -> &'a str {
 }
 
 impl HistoricalBuilds {
+    /// The class of the historical character whose own career `career` is.
+    pub(crate) fn career_class(&self, career: &str) -> Option<&str> {
+        self.0
+            .values()
+            .flatten()
+            .flatten()
+            .find(|build| build.ceos.career.as_deref() == Some(career))
+            .map(|build| build.subtype.as_str())
+    }
+
     pub(crate) fn donor(&self, character: &CharacterBuild) -> Option<&Build> {
         let source = character.historical_source.as_ref()?;
         self.donor_for_mode(character, source.loadout_mode)

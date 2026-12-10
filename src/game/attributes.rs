@@ -499,6 +499,11 @@ impl AttributeCatalog {
         self.base_values(element, officer_gender, legendary, &BTreeMap::new(), mode)
     }
 
+    /// The attribute points a career, trait or item adds in `mode`, if the campaign lists it.
+    pub(crate) fn ceo_points(&self, key: &str, mode: Mode) -> Option<&Points> {
+        self.ceos.get(key).map(|values| &values[mode.index()])
+    }
+
     /// Base points can be resolved even when a selected career, skill or item is unavailable.
     pub(crate) fn base_values(
         &self,

@@ -159,13 +159,24 @@ pub(crate) enum Sort {
     Name,
     Lowest,
     Highest,
+    /// By the attribute points the whole career adds. The editor knows those points, so
+    /// it sorts these itself; here they keep name order.
+    LowestPoints,
+    HighestPoints,
 }
 
 impl Sort {
+    /// Whether the order follows the matching effects' values.
+    fn by_effect(self) -> bool {
+        matches!(self, Self::Lowest | Self::Highest)
+    }
+
     // Qualitative effects have no magnitude and follow numeric effects in either order.
     fn compare(self, a: Option<f32>, b: Option<f32>) -> Ordering {
         match (self, a, b) {
-            (Self::Name, ..) | (_, None, None) => Ordering::Equal,
+            (Self::Name | Self::LowestPoints | Self::HighestPoints, ..) | (_, None, None) => {
+                Ordering::Equal
+            }
             (_, None, Some(_)) => Ordering::Greater,
             (_, Some(_), None) => Ordering::Less,
             (Self::Lowest, Some(a), Some(b)) => a.total_cmp(&b),
@@ -298,13 +309,13 @@ impl CareerFilters {
             {
                 continue;
             }
-            if self.sort != Sort::Name {
+            if self.sort.by_effect() {
                 effects.sort_by(|a, b| self.sort.compare(a.value, b.value));
             }
             results.push(CareerMatch { career, effects });
         }
         // The campaign catalog is already in title/key order. Stable sorts preserve that order for ties.
-        if self.sort != Sort::Name {
+        if self.sort.by_effect() {
             results.sort_by(|a, b| {
                 self.sort.compare(
                     a.effects.first().and_then(|e| e.value),

@@ -331,7 +331,8 @@ struct Editor {
     skill_candidate: Option<String>,
     trait_category: Option<TraitCategory>,
     trait_view: CatalogView,
-    career_view: CatalogView,
+    /// The career clicked in the career popup, shown in full beside the cards.
+    career_candidate: Option<String>,
     career_filters: game::career_search::CareerFilters,
     portrait_filters: PortraitFilters,
     city_filter: &'static str,
@@ -655,7 +656,7 @@ impl Editor {
             skill_candidate: None,
             trait_category: None,
             trait_view: CatalogView::Grid,
-            career_view: CatalogView::Grid,
+            career_candidate: None,
             career_filters: Default::default(),
             portrait_filters: PortraitFilters::default(),
             city_filter: "All",
@@ -2402,6 +2403,13 @@ impl Editor {
             .children(CLASSES.map(|(class, name, _, tone)| {
                 let selected = self.character().subtype == class;
                 control(class, selected)
+                    .tooltip(
+                        hover_card::HoverCard::new(
+                            cx.weak_entity(),
+                            hover_card::Subject::Class(class.to_owned()),
+                        )
+                        .builder(),
+                    )
                     // Focus returns to the clicked button when the confirmation closes, so a
                     // focus border would make a cancelled class look chosen. Only the
                     // character's actual class is highlighted.
@@ -3682,6 +3690,7 @@ impl Editor {
         self.skill_node = None;
         self.skill_template_preview = None;
         self.skill_candidate = None;
+        self.career_candidate = None;
         self.set_character_tab(CharacterTab::Identity);
         self.set_results_page(0);
         self.clear_search(window, cx);
@@ -3824,6 +3833,7 @@ impl Editor {
         };
         self.config = previous;
         self.skill_candidate = None;
+        self.career_candidate = None;
         self.skill_template_preview = None;
         self.inspecting = None;
         // Name boxes hold their own text; show the restored names. The founder's portrait
@@ -4095,7 +4105,7 @@ impl Editor {
 
     fn catalog_view(&self, catalog: Catalog) -> CatalogView {
         if catalog == Catalog::Careers {
-            self.career_view
+            CatalogView::Grid
         } else {
             self.trait_view
         }
@@ -4113,12 +4123,7 @@ impl Editor {
                 )
                 .child(label)
                 .on_click(cx.listener(move |editor, _, _, cx| {
-                    if catalog == Catalog::Careers {
-                        editor.career_view = view;
-                        editor.inspecting = None;
-                    } else {
-                        editor.trait_view = view;
-                    }
+                    editor.trait_view = view;
                     editor.set_results_page(0);
                     cx.notify();
                 }))

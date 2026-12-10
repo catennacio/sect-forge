@@ -376,9 +376,8 @@ pub(super) fn format_effect(template: &str, value: f32, scope: &str) -> Option<S
 }
 
 pub(super) fn effect_text(template: &str) -> String {
-    let mut label = template
-        .replace("[[b]]", "")
-        .replace("[[/b]]", "")
+    // Bold and colour markup, as "Armour: [[col:ability_fire_foreground]]Vanguard[[/col]]".
+    let mut label = strip_markup(template)
         .replace("{{tr:military_supplies}}", "military supplies")
         .replace("{{tr:public_order}}", "public order");
     if label.contains("{{tr:3k_general_type_") {
@@ -387,12 +386,24 @@ pub(super) fn effect_text(template: &str) -> String {
             label = label.replace(&format!("{{{{tr:3k_general_type_{element}}}}}"), name);
         }
     }
+    // The game's "Armour: Vanguard" lets the character wear another class's armour.
+    if let Some(class) = label.strip_prefix("Armour: ") {
+        label = format!("Can wear {} armour", class.trim());
+    }
     label
 }
 
 #[cfg(test)]
 mod tests {
     use super::format_effect;
+
+    #[test]
+    fn armour_effects_read_as_what_the_character_can_wear() {
+        assert_eq!(
+            super::effect_text("Armour: [[col:ability_fire_foreground]]Vanguard[[/col]]"),
+            "Can wear Vanguard armour"
+        );
+    }
 
     #[test]
     fn trait_effects_expand_values_and_keep_their_campaign_scope() {

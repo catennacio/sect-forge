@@ -73,15 +73,9 @@ pub(super) fn description(text: &str) -> Div {
 
 #[derive(Clone)]
 pub(super) enum Subject {
-    /// A career, as the character on the character screen would have it.
     Career(String),
-    /// A career, for an officer shown elsewhere such as a Roster card: their class and
-    /// whether they are legendary.
-    OfficerCareer {
-        key: String,
-        subtype: String,
-        legendary: bool,
-    },
+    /// A class and what it excels at, headed by legendary standing when it applies.
+    Class(String),
     Trait(String),
 }
 
@@ -122,22 +116,14 @@ pub(super) fn subject_details(editor: &Editor, subject: &Subject, wide: bool) ->
             card.w(ui_length(hover))
         }
     };
+    let heading = |text: String| {
+        body(text)
+            .font_weight(gpui::FontWeight::BOLD)
+            .text_color(rgb(PAPER))
+    };
     {
         match subject {
-            Subject::Career(_) | Subject::OfficerCareer { .. } => {
-                let (key, subtype, legendary) = match subject {
-                    Subject::OfficerCareer {
-                        key,
-                        subtype,
-                        legendary,
-                    } => (key, subtype.as_str(), *legendary),
-                    Subject::Career(key) => (
-                        key,
-                        editor.character().subtype.as_str(),
-                        editor.member().legendary,
-                    ),
-                    Subject::Trait(_) => unreachable!(),
-                };
+            Subject::Career(key) => {
                 let Some(career) = editor
                     .available_careers()
                     .and_then(|careers| careers.as_ref().ok())
@@ -145,57 +131,36 @@ pub(super) fn subject_details(editor: &Editor, subject: &Subject, wide: bool) ->
                 else {
                     return card;
                 };
-                let class = super::CLASSES
-                    .iter()
-                    .find(|class| class.0 == subtype)
-                    .map_or("", |class| class.1);
-                let class_text = editor
-                    .library
-                    .as_ref()
-                    .and_then(|library| library.class_text.get(subtype));
-                let heading = |text: String| {
-                    body(text)
-                        .font_weight(gpui::FontWeight::BOLD)
-                        .text_color(rgb(PAPER))
-                };
-                // As in the game's character card: legendary standing, the class and what
-                // it excels at, then the career with each effect, and its description.
-                width(card, 420.)
+                // As in the game's character card: the career with each effect, then its
+                // description. The class and legendary standing hover on the class instead.
+                width(card, 430.)
                     .gap_3()
-                    .when(legendary, |card| {
-                        card.child(
-                            col()
-                                .gap_1()
-                                .child(
-                                    body("LEGENDARY CHARACTER")
-                                        .font_weight(gpui::FontWeight::BOLD)
-                                        .text_color(rgb(FLAVOUR)),
-                                )
-                                .child(
-                                    body("This character is of legendary repute.")
-                                        .text_color(rgb(PAPER)),
-                                ),
-                        )
-                    })
-                    .when(!class.is_empty(), |card| {
-                        let title = if legendary {
-                            format!("LEGENDARY {}", class.to_uppercase())
-                        } else {
-                            class.to_uppercase()
-                        };
-                        card.child(
-                            col()
-                                .gap_1()
-                                .child(heading(title))
-                                .when_some(class_text, |block, text| {
-                                    block.child(description(text).text_color(rgb(PAPER)))
-                                }),
-                        )
-                    })
                     .child(
                         col()
                             .gap_2()
-                            .child(heading(career.title.to_uppercase()))
+                            .child(
+                                col()
+                                    .child(heading(career.title.to_uppercase()))
+                                    // A historical career names its character, as its card does.
+                                    .when_some(
+                                        key.split_once("_career_historical_")
+                                            .map(|(_, name)| crate::portraits::words(name)),
+                                        |title, name| {
+                                            title.child(
+                                                row_ui()
+                                                    .items_center()
+                                                    .gap_1()
+                                                    .child(caption(name))
+                                                    .when_some(
+                                                        editor.career_class(key),
+                                                        |line, class| {
+                                                            line.child(super::dot(class.3, 7.))
+                                                        },
+                                                    ),
+                                            )
+                                        },
+                                    ),
+                            )
                             .child(game_effect_lines(editor, &career.lines)),
                     )
                     .when(!career.description.is_empty(), |card| {
@@ -204,6 +169,25 @@ pub(super) fn subject_details(editor: &Editor, subject: &Subject, wide: bool) ->
                                 .italic()
                                 .text_color(rgb(FLAVOUR)),
                         )
+                    })
+            }
+            Subject::Class(subtype) => {
+                let class = super::CLASSES
+                    .iter()
+                    .find(|class| class.0 == subtype)
+                    .map_or("", |class| class.1);
+                let class_text = editor
+                    .library
+                    .as_ref()
+                    .and_then(|library| library.class_text.get(subtype.as_str()));
+                // The class and what it excels at, as the game's character card has them.
+                width(card, 420.)
+                    .gap_1()
+                    .when(!class.is_empty(), |card| {
+                        card.child(heading(class.to_uppercase()))
+                    })
+                    .when_some(class_text, |card, text| {
+                        card.child(description(text).text_color(rgb(PAPER)))
                     })
             }
             Subject::Trait(key) => {

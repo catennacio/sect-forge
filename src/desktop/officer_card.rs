@@ -70,11 +70,7 @@ impl Editor {
             (Some(_), Some(career)) => career.title.clone(),
             (Some(_), None) => "Unavailable career".to_owned(),
         };
-        let subject = found.map(|career| super::hover_card::Subject::OfficerCareer {
-            key: career.key.clone(),
-            subtype: o.subtype.clone(),
-            legendary: o.legendary,
-        });
+        let subject = found.map(|career| super::hover_card::Subject::Career(career.key.clone()));
         gpui::div()
             .id(SharedString::from(format!("{scope}-career")))
             .child(
