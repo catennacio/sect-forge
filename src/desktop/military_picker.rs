@@ -130,7 +130,9 @@ const STAT_SORTS: [(UnitStat, &str); 20] = [
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct UnitFilters {
-    caste: Option<&'static str>,
+    /// The unit type, and within it, when the type holds several classes, one class by
+    /// its name's hash.
+    caste: Option<(&'static str, Option<u64>)>,
     element: ElementFilter,
     tier: Option<i64>,
     sort: UnitSort,
@@ -145,7 +147,10 @@ impl UnitFilters {
             ElementFilter::None => unit.element.is_none(),
         };
         element_matches
-            && self.caste.is_none_or(|caste| unit.caste == caste)
+            && self.caste.is_none_or(|(caste, class)| {
+                unit.caste == caste
+                    && class.is_none_or(|class| class_hash(&unit_class(unit)) == class)
+            })
             && self.tier.is_none_or(|tier| unit.tier == tier)
     }
 }
@@ -655,8 +660,38 @@ impl Editor {
 
     fn unit_filter_bar(&self, catalog: &UnitCatalog, cx: &mut Context<Self>) -> Div {
         let filters = self.unit_filters;
-        let mut castes = vec![(None, "All types")];
-        castes.extend(CASTES.map(|caste| (Some(caste), caste_label(caste))));
+        // Each type, then its classes when it holds more than one, such as Melee Cavalry
+        // and Shock Cavalry among melee cavalry.
+        let mut castes = vec![(None, "All types".to_owned())];
+        for caste in CASTES {
+            // A few mod units give a class that names another type, such as melee
+            // cavalry marked Melee Infantry; those stay under their type only.
+            let classes: BTreeSet<String> = catalog
+                .units
+                .values()
+                .filter(|unit| unit.caste == caste)
+                .map(unit_class)
+                .filter(|class| {
+                    CASTES.iter().all(|other| {
+                        *other == caste || !caste_label(other).eq_ignore_ascii_case(class)
+                    })
+                })
+                .collect();
+            if classes.len() > 1 {
+                // "All melee cavalry", so it doesn't read like its Melee Cavalry class.
+                castes.push((
+                    Some((caste, None)),
+                    format!("All {}", caste_label(caste).to_lowercase()),
+                ));
+                castes.extend(
+                    classes
+                        .into_iter()
+                        .map(|class| (Some((caste, Some(class_hash(&class)))), class)),
+                );
+            } else {
+                castes.push((Some((caste, None)), caste_label(caste).to_owned()));
+            }
+        }
         let mut elements = vec![
             (ElementFilter::All, "All elements"),
             (ElementFilter::Current, "This character's element"),
@@ -812,6 +847,13 @@ impl Editor {
             .child(button)
             .tooltip(UnitTooltip::new(cx.weak_entity(), unit.key.clone()).builder())
     }
+}
+
+fn class_hash(class: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    class.hash(&mut hasher);
+    hasher.finish()
 }
 
 /// The unit's class, or its type when the campaign gives none.

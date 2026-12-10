@@ -242,25 +242,28 @@ pub(super) fn unit_details(editor: &Editor, unit: &Unit, frame: Div) -> Div {
         .flex_wrap()
         .gap_1p5()
         .children(unit.abilities.iter().enumerate().map(|(index, ability)| {
-            let icon =
-                div()
-                    .id(("unit-ability", index))
-                    .tooltip(
-                        InfoTip::new(
-                            ability.name.clone(),
-                            Some(ability.kind_label.clone()).filter(|kind| !kind.is_empty()),
-                            ability.description.clone(),
-                        )
-                        .note(ability.locked.then_some(
-                            "Needs a skill, research or another campaign effect to unlock.",
-                        ))
-                        .builder(),
+            let icon = div()
+                .id(("unit-ability", index))
+                .tooltip(
+                    InfoTip::new(
+                        ability.name.clone(),
+                        Some(ability.kind_label.clone()).filter(|kind| !kind.is_empty()),
+                        ability.description.clone(),
                     )
-                    .when(ability.locked, |icon| icon.opacity(0.4))
-                    .size(ui_length(34.))
-                    .flex_shrink_0()
-                    .rounded_full()
-                    .overflow_hidden();
+                    .note(if ability.locked {
+                        Some("Needs a skill, research or another campaign effect to unlock.")
+                    } else if ability.description.is_empty() {
+                        Some("The game gives no description for this ability.")
+                    } else {
+                        None
+                    })
+                    .builder(),
+                )
+                .when(ability.locked, |icon| icon.opacity(0.4))
+                .size(ui_length(34.))
+                .flex_shrink_0()
+                .rounded_full()
+                .overflow_hidden();
             let icon = match ability.kind {
                 // Attribute art is already a gold medallion.
                 AbilityKind::Attribute => icon,

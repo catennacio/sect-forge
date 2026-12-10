@@ -459,6 +459,47 @@ const PERCENT_STATS: [&str; 5] = [
     "stat_missile_block_chance",
 ];
 
+/// The game's text with each "{{tr:key}}" replaced by the text it stands for.
+fn replaced(loc: &Localization, text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("{{tr:") {
+        out.push_str(&rest[..start]);
+        let Some(end) = rest[start..].find("}}") else {
+            break;
+        };
+        let key = &rest[start + 5..start + end];
+        match loc.get(&format!("ui_text_replacements_localised_text_{key}")) {
+            Some(text) => out.push_str(text),
+            None => out.push_str(&rest[start..start + end + 2]),
+        }
+        rest = &rest[start + end + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A readable name from a key such as `ironic_mod_wu_engineer_build_stake`: "Wu Engineer
+/// Build Stake".
+fn key_words(key: &str) -> String {
+    key.split('_')
+        .skip_while(|word| {
+            matches!(*word, "ironic" | "mod" | "main" | "ability")
+                || word.starts_with("3k")
+                || word.starts_with("dlc")
+        })
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            let mut chars = word.chars();
+            chars
+                .next()
+                .map(|first| first.to_uppercase().chain(chars).collect::<String>())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Splits the game's "[[b]]TITLE[[/b]]\\n\\n Text" tooltip into its title and text.
 fn titled(text: &str) -> (Option<String>, String) {
     let text = text.trim();
@@ -477,7 +518,7 @@ fn int(row: &Row, key: &str) -> i64 {
 }
 
 fn unit_labels(game: &Game, overlays: &[&Pack]) -> Localization {
-    const WANTED: [&str; 11] = [
+    const WANTED: [&str; 12] = [
         "land_units_onscreen_name_",
         "unit_description_short_texts_text_",
         "ui_unit_groupings_onscreen_",
@@ -489,6 +530,7 @@ fn unit_labels(game: &Game, overlays: &[&Pack]) -> Localization {
         "unit_abilities_tooltip_text_",
         "unit_ability_types_onscreen_name_",
         "unit_attributes_bullet_text_",
+        "ui_text_replacements_localised_text_",
     ];
     let mut loc = Localization::new();
     for path in [
@@ -500,6 +542,7 @@ fn unit_labels(game: &Game, overlays: &[&Pack]) -> Localization {
         "text/db/unit_abilities__.loc",
         "text/db/unit_ability_types__.loc",
         "text/db/unit_attributes__.loc",
+        "text/db/ui_text_replacements__.loc",
     ] {
         if let Ok(rows) = localization(&game.pack, path)
             .or_else(|_| open_pack(&game.local_en).and_then(|pack| localization(&pack, path)))
@@ -648,7 +691,7 @@ impl Game {
         }
         let text = |key: &str| {
             loc.get(key)
-                .map(|text| super::ceo::strip_markup(text))
+                .map(|text| super::ceo::strip_markup(&replaced(&loc, text)))
                 .unwrap_or_default()
         };
         let ability_rows = by_key(&sources, "unit_abilities", "key")?;
@@ -683,7 +726,10 @@ impl Game {
                         icon: (!icon.is_empty())
                             .then(|| locate(&format!("ui/battle ui/ability_icons/{icon}")))
                             .flatten(),
-                        name: text(&format!("unit_abilities_onscreen_name_{key}")),
+                        // Some mods add abilities without any text; their key names them.
+                        name: Some(text(&format!("unit_abilities_onscreen_name_{key}")))
+                            .filter(|name| !name.is_empty())
+                            .unwrap_or_else(|| key_words(key)),
                         kind_label: text(&format!(
                             "unit_ability_types_onscreen_name_{}",
                             field(ability, "type")
@@ -775,10 +821,11 @@ impl Game {
                 .into_iter()
                 .flatten()
                 .map(|(attribute, icon)| {
-                    let (name, description) = titled(
+                    let (name, description) = titled(&replaced(
+                        &loc,
                         loc.get(&format!("unit_attributes_bullet_text_{attribute}"))
                             .map_or("", String::as_str),
-                    );
+                    ));
                     (
                         AbilityKind::Attribute,
                         0,
