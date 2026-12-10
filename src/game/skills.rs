@@ -1322,6 +1322,28 @@ impl SkillCatalog {
         }
     }
 
+    /// Every skill a character can hold at the campaign's maximum rank: each node reachable
+    /// through the tree's links, its chosen skill at that skill's highest level.
+    pub fn fully_learned<'a>(
+        &'a self,
+        preset: &'a Preset,
+        project: Option<&'a SkillTree>,
+        mode: Mode,
+    ) -> Vec<(&'a Node, &'a str, i64)> {
+        let reachable = self.reachable(preset, project, mode, None);
+        preset
+            .nodes(mode)
+            .filter(|node| reachable.contains(node.key()))
+            .filter(|node| node.visible() || node.starting_points(project) > 0)
+            .map(|node| {
+                let skill = node.chosen(project);
+                let levels = self.skills.get(skill).map_or(0, |s| s.levels);
+                (node, skill, levels.max(node.starting_points(project)))
+            })
+            .filter(|(.., level)| *level > 0)
+            .collect()
+    }
+
     pub fn resolve(&self, project: &SkillTree, mode: Mode, starting_rank: u8) -> Result<&Preset> {
         let preset = self.preset(&project.preset, mode).with_context(|| {
             format!(

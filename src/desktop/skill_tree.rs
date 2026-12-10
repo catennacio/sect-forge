@@ -60,6 +60,32 @@ impl Editor {
         Some((catalog, preset, saved))
     }
 
+    /// The level each skill node on the character sheet is learned at: its starting points,
+    /// or with At lv10 on, every skill the tree can reach by rank 10 at its highest level.
+    /// The skill picker always shows the starting tree.
+    pub(super) fn learned_levels<'a>(
+        &self,
+        catalog: &'a SkillCatalog,
+        preset: &'a Preset,
+        saved: Option<&'a SkillTree>,
+        picker: bool,
+    ) -> std::collections::BTreeMap<&'a str, i64> {
+        let mode = self.attribute_mode;
+        if self.attributes_at_lv10 && !picker {
+            catalog
+                .fully_learned(preset, saved, mode)
+                .into_iter()
+                .map(|(node, _, level)| (node.key(), level))
+                .collect()
+        } else {
+            preset
+                .nodes(mode)
+                .map(|node| (node.key(), node.starting_points(saved)))
+                .filter(|(_, points)| *points > 0)
+                .collect()
+        }
+    }
+
     /// The Skills and Military tabs on the character sheet, each half the sheet's width.
     /// There is no Edit button: clicking a skill or a unit slot opens its picker.
     fn sheet_tabs(&self, width: f32, cx: &mut Context<Self>) -> Div {
@@ -158,6 +184,7 @@ impl Editor {
                 .into_any_element();
         };
         let mode = self.attribute_mode;
+        let learned = self.learned_levels(catalog, preset, saved, picker);
         let nodes: Vec<&Node> = preset.nodes(mode).filter(|node| node.visible()).collect();
         let mut columns: Vec<f64> = nodes.iter().map(|node| node.position().1).collect();
         columns.sort_by(f64::total_cmp);
@@ -212,7 +239,8 @@ impl Editor {
                 continue;
             };
             let (from, to) = (cell(parent), cell(child));
-            let colour = if parent.starting_points(saved) > 0 && child.starting_points(saved) > 0 {
+            let colour = if learned.contains_key(parent.key()) && learned.contains_key(child.key())
+            {
                 tone
             } else {
                 IDLE_LINK
@@ -231,6 +259,7 @@ impl Editor {
                     catalog,
                     node,
                     saved,
+                    learned.contains_key(node.key()),
                     tone,
                     size,
                     picker,
@@ -262,6 +291,7 @@ impl Editor {
         catalog: &SkillCatalog,
         node: &Node,
         project: Option<&SkillTree>,
+        starting: bool,
         tone: u32,
         size: f32,
         picker: bool,
@@ -275,7 +305,6 @@ impl Editor {
             .get(current)
             .and_then(|skill| skill.icon.as_ref())
             .and_then(|(index, path)| self.catalog_art(*index, path));
-        let starting = node.starting_points(project) > 0;
         let swapped = node.skill() != current;
         let key = node.key().to_owned();
         div()
@@ -488,7 +517,16 @@ pub(super) fn skill_details(
         let Some(skill) = catalog.skills.get(current) else {
             return cards;
         };
-        let starting_points = node.starting_points(saved);
+        let at_lv10 = editor.attributes_at_lv10 && !picker;
+        let starting_points = if at_lv10 {
+            editor
+                .learned_levels(catalog, preset, saved, picker)
+                .get(node.key())
+                .copied()
+                .unwrap_or_default()
+        } else {
+            node.starting_points(saved)
+        };
         let effects = catalog.effects_at(current, starting_points);
         let abilities: Vec<_> = effects
             .iter()
@@ -514,7 +552,9 @@ pub(super) fn skill_details(
                 .join(", ")
         };
         let mut requirements = Vec::new();
-        if starting_points > 0 {
+        if at_lv10 && starting_points > 0 {
+            requirements.push("Learned by rank 10".to_owned());
+        } else if starting_points > 0 {
             requirements.push(format!(
                 "Learned at starting rank {}",
                 editor.character_starting_rank()

@@ -91,7 +91,15 @@ fn next_base(current: Option<i64>, step: i64) -> Option<u16> {
 
 impl Editor {
     fn current_attributes(&self) -> Result<StartingAttributes, String> {
-        self.officer_attributes(self.member(), self.seat() == super::Seat::Founder)
+        let officer = self.member();
+        self.attributes_for(
+            &officer.character,
+            (self.seat() != super::Seat::Founder).then_some(officer.female),
+            officer.legendary,
+            &officer.attributes,
+            officer.starting_rank.unwrap_or(1),
+            self.attributes_at_lv10,
+        )
     }
 
     /// An officer's starting attributes, as the editor previews them. The game starts the
@@ -108,6 +116,7 @@ impl Editor {
             officer.legendary,
             &officer.attributes,
             officer.starting_rank.unwrap_or(1),
+            false,
         )
     }
 
@@ -118,6 +127,7 @@ impl Editor {
         legendary: bool,
         overrides: &std::collections::BTreeMap<Attribute, u16>,
         rank: u8,
+        at_lv10: bool,
     ) -> Result<StartingAttributes, String> {
         let catalog = self.character_catalog()?;
         let stats = catalog.attributes.as_ref().map_err(String::as_str)?;
@@ -131,6 +141,7 @@ impl Editor {
                 self.attribute_mode,
                 items,
                 catalog.skills.as_ref().ok().map(|skills| (skills, rank)),
+                at_lv10,
             )
             .map_err(|e| format!("{e:#}"))
     }
@@ -590,6 +601,27 @@ impl Editor {
                     }))
             }),
         );
+        // A chip beside the switch: attributes at rank 10, with every skill learned.
+        let at_lv10 = self.attributes_at_lv10;
+        let modes = modes.child(
+            control("attributes-at-lv10", at_lv10)
+                .h(ui_length(22.))
+                .px_2()
+                .ml_1()
+                .rounded_full()
+                .text_size(ui_length(11.))
+                .child("At lv10")
+                .tooltip(|window, cx| {
+                    gpui_component::tooltip::Tooltip::new(
+                        "Show the attributes at level 10, with every skill in the tree learned",
+                    )
+                    .build(window, cx)
+                })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.attributes_at_lv10 = !this.attributes_at_lv10;
+                    cx.notify();
+                })),
+        );
         let block = col().pt_1().gap_1();
         // The view-only sheet keeps the editing rows' room, hidden, so Edit doesn't shift
         // the layout.
@@ -611,9 +643,30 @@ impl Editor {
                     .text_color(rgb(PAPER)),
             )
             .when_some(preview.as_ref().ok(), |row, stats| {
+                // Hovering the total lists where its points come from, as the rows do.
+                let total = stats.total.iter().sum::<f64>();
+                let mut lines: Vec<(String, String)> = Vec::new();
+                let mut added = 0.;
+                for (source, values) in stats.sources() {
+                    let amount = values.iter().sum::<f64>();
+                    added += amount;
+                    if source == "Base" {
+                        lines.push((source.to_owned(), amount.to_string()));
+                    } else if amount != 0. {
+                        lines.push((source.to_owned(), format!("{amount:+}")));
+                    }
+                }
+                // Each attribute is held within the game's limits.
+                if total != added {
+                    lines.push(("Capped".to_owned(), format!("{:+}", total - added)));
+                }
+                let card =
+                    super::hover_card::Breakdown::new("Total".to_owned(), lines, total.to_string());
                 row.child(
-                    caption(format!("Total {}", stats.total.iter().sum::<f64>()))
-                        .text_color(rgb(GOLD)),
+                    div()
+                        .id(SharedString::from(format!("{scope}-attribute-total")))
+                        .child(caption(format!("Total {total}")).text_color(rgb(GOLD)))
+                        .tooltip(card.builder()),
                 )
             })
             .when(editable, |row| row.child(modes));
@@ -1104,7 +1157,8 @@ mod tests {
                             &officer.attributes,
                             mode,
                             &gear,
-                            None
+                            None,
+                            false
                         )
                         .is_err()
                 );
@@ -1119,6 +1173,39 @@ mod tests {
                 let saved: crate::config::Officer =
                     serde_json::from_slice(&serde_json::to_vec(&officer)?)?;
                 assert_eq!(saved.attributes.get(&Attribute::Expertise), Some(&edited));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires installed Three Kingdoms"]
+    fn level_ten_learns_more_skills_than_the_start() -> Result<()> {
+        let game = Game::open(&game::discover_game().context("Three Kingdoms installation")?)?;
+        let catalog = CharacterCatalog::read(&game, None, &[])?;
+        let stats = catalog.attributes.map_err(anyhow::Error::msg)?;
+        let gear = catalog.equipment.map_err(anyhow::Error::msg)?;
+        let skills = catalog.skills.map_err(anyhow::Error::msg)?;
+        for (subtype, ..) in CLASSES {
+            let mut officer = founder_options::new_officer(None);
+            officer.subtype = (*subtype).into();
+            for mode in crate::startpos::Mode::ALL {
+                let preview = |max| {
+                    stats.preview(
+                        &officer,
+                        Some(false),
+                        false,
+                        &officer.attributes,
+                        mode,
+                        &gear,
+                        Some((&skills, 1)),
+                        max,
+                    )
+                };
+                let (start, top) = (preview(false)?, preview(true)?);
+                let sum = |s: &StartingAttributes| s.skills.iter().sum::<f64>();
+                println!("{subtype} {mode:?}: {} -> {}", sum(&start), sum(&top));
+                assert!(sum(&top) > sum(&start), "{subtype} {mode:?}");
             }
         }
         Ok(())

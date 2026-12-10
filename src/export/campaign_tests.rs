@@ -288,12 +288,14 @@ fn check_character_catalog(
         for mode in Mode::ALL {
             let base = BTreeMap::new();
             for gender in [None, Some(false), Some(true)] {
-                let initial = stats.preview(&build, gender, false, &base, mode, &items, None)?;
+                let initial =
+                    stats.preview(&build, gender, false, &base, mode, &items, None, false)?;
                 let reference = stats.class_defaults(build.element(), gender, false, mode)?;
                 assert_eq!(reference.map(|v| v as f64), initial.base);
                 let legendary_reference =
                     stats.class_defaults(build.element(), gender, true, mode)?;
-                let legendary = stats.preview(&build, gender, true, &base, mode, &items, None)?;
+                let legendary =
+                    stats.preview(&build, gender, true, &base, mode, &items, None, false)?;
                 assert_eq!(legendary_reference.map(|v| v as f64), legendary.base);
                 assert!(initial.total.iter().all(|v| v.is_finite() && *v >= 5.));
                 if trom && class == "3k_general_wood" && gender.is_none() {
@@ -310,7 +312,7 @@ fn check_character_catalog(
                     let custom = BTreeMap::from([(Attribute::Resolve, 197)]);
                     assert_eq!(
                         stats
-                            .preview(&build, gender, true, &custom, mode, &items, None)?
+                            .preview(&build, gender, true, &custom, mode, &items, None, false)?
                             .base[2],
                         197.
                     );
@@ -330,7 +332,16 @@ fn check_character_catalog(
             .insert("mount".into(), "3k_main_ancillary_mount_red_hare".into());
         let boosted = BTreeMap::from([(Attribute::Resolve, 197)]);
         for mode in Mode::ALL {
-            let picked = stats.preview(&build, Some(false), false, &boosted, mode, &items, None)?;
+            let picked = stats.preview(
+                &build,
+                Some(false),
+                false,
+                &boosted,
+                mode,
+                &items,
+                None,
+                false,
+            )?;
             assert!(!picked.rolled_traits);
             if !trom && !expanded {
                 assert_eq!(picked.traits, [6., 0., 2., 0., 0.]);
@@ -339,7 +350,7 @@ fn check_character_catalog(
                 if class == "3k_general_wood" {
                     assert_eq!(picked.gear, [0., 3., 4., 17., 0.]);
                     let override_legendary =
-                        stats.preview(&build, None, true, &boosted, mode, &items, None)?;
+                        stats.preview(&build, None, true, &boosted, mode, &items, None, false)?;
                     assert_eq!(override_legendary.base[2], 197.);
                 }
             }

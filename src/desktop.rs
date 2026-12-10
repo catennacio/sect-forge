@@ -319,6 +319,8 @@ struct Editor {
     unit_filters: UnitFilters,
     sheet_tab: skill_tree::SheetTab,
     attribute_mode: crate::startpos::Mode,
+    /// The character sheet shows attributes at rank 10, with every reachable skill learned.
+    attributes_at_lv10: bool,
     /// The header attribute whose base value is being edited.
     editing_attribute: Option<usize>,
     /// The text an attribute box held when editing began, which Escape puts back.
@@ -641,6 +643,7 @@ impl Editor {
             unit_filters: UnitFilters::default(),
             sheet_tab: skill_tree::SheetTab::default(),
             attribute_mode: crate::startpos::Mode::Romance,
+            attributes_at_lv10: false,
             editing_attribute: None,
             attribute_edit_original: String::new(),
             skill_node: None,

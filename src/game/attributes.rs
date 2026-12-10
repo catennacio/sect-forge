@@ -522,11 +522,32 @@ impl AttributeCatalog {
         mode: Mode,
         equipment: &EquipmentCatalog,
         skill_catalog: Option<(&super::skills::SkillCatalog, u8)>,
+        at_max_rank: bool,
     ) -> Result<StartingAttributes> {
         let element = character.element();
         let (template, bases) =
             self.starting_bases(element, officer_gender, legendary, overrides, mode)?;
-        let skills = if let Some(tree) = character.skill_trees.get(&mode) {
+        let project = character.skill_trees.get(&mode);
+        // At the maximum rank, every skill the tree can reach is learned in full.
+        let full_tree = if at_max_rank {
+            let (catalog, starting_rank) = skill_catalog.context("Missing campaign skill trees")?;
+            let preset = match project {
+                Some(tree) => Some(catalog.resolve(tree, mode, starting_rank)?),
+                None => catalog.default_preset(&character.subtype, mode),
+            };
+            preset.map(|preset| catalog.fully_learned(preset, project, mode))
+        } else {
+            None
+        };
+        let skills = if let Some(learned) = full_tree {
+            let mut points = Points::default();
+            for (_, skill, level) in learned {
+                if let Some(bonus) = self.skill_effects.get(&(skill.into(), level)) {
+                    add(&mut points, &bonus[mode.index()]);
+                }
+            }
+            points
+        } else if let Some(tree) = project {
             let (catalog, starting_rank) = skill_catalog.context("Missing campaign skill trees")?;
             let preset = catalog.resolve(tree, mode, starting_rank)?;
             let mut points = Points::default();
