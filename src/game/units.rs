@@ -28,7 +28,8 @@ pub struct Unit {
     pub tier: i64,
     pub cost: i64,
     pub upkeep: i64,
-    pub melee_attack: i64,
+    /// Seconds between the unit's melee attacks, from its melee weapon.
+    pub melee_interval: Option<f64>,
     pub melee_defence: i64,
     pub charge: i64,
     pub morale: i64,
@@ -79,6 +80,8 @@ pub enum AbilityKind {
 /// One of the unit's battle stats, from the campaign's data before any modifiers.
 #[derive(Clone, Debug)]
 pub struct Stat {
+    /// The game's name for the stat, such as `stat_morale`.
+    pub name: String,
     pub icon: Option<Art>,
     pub value: f64,
     pub max: f64,
@@ -88,6 +91,14 @@ pub struct Stat {
 impl Unit {
     pub fn caste_label(&self) -> &'static str {
         caste_label(&self.caste)
+    }
+
+    /// The battle stat the game calls `name`, such as `stat_morale`, when the unit has it.
+    pub fn stat(&self, name: &str) -> Option<f64> {
+        self.stats
+            .iter()
+            .find(|stat| stat.name == name)
+            .map(|stat| stat.value)
     }
 }
 
@@ -637,6 +648,7 @@ impl Game {
                 .filter_map(|(stat, icon, max)| {
                     let value = battle.stat(stat, land_unit)?;
                     Some(Stat {
+                        name: stat.clone(),
                         icon: icon.clone(),
                         value,
                         max: layout
@@ -670,7 +682,11 @@ impl Game {
                     tier: int(&row, "tier"),
                     cost: int(&row, "recruitment_cost"),
                     upkeep: int(&row, "upkeep_cost"),
-                    melee_attack: int(land_unit, "melee_attack"),
+                    melee_interval: battle
+                        .melee_weapons
+                        .get(field(land_unit, "primary_melee_weapon"))
+                        .and_then(|weapon| weapon.get("melee_attack_interval")?.as_f64())
+                        .filter(|interval| *interval > 0.),
                     melee_defence: int(land_unit, "melee_defence"),
                     charge: int(land_unit, "charge_bonus"),
                     morale: int(land_unit, "morale"),

@@ -717,6 +717,8 @@ pub(super) struct SelectionPanel {
     detail: Option<String>,
     contents: AnyElement,
     footer: Option<AnyElement>,
+    /// A control at the top right, beside the heading.
+    action: Option<AnyElement>,
 }
 
 pub(super) fn selection_panel(
@@ -731,12 +733,18 @@ pub(super) fn selection_panel(
         detail,
         contents: contents.into_any_element(),
         footer: None,
+        action: None,
     }
 }
 
 impl SelectionPanel {
     pub(super) fn footer(mut self, footer: impl IntoElement) -> Self {
         self.footer = Some(footer.into_any_element());
+        self
+    }
+
+    pub(super) fn action(mut self, action: impl IntoElement) -> Self {
+        self.action = Some(action.into_any_element());
         self
     }
 
@@ -763,10 +771,20 @@ impl SelectionPanel {
                     .p_3()
                     .gap_3()
                     .child(
-                        col()
-                            .gap_1()
-                            .child(caption(self.heading).text_color(rgb(GOLD)))
-                            .when_some(self.detail, |title, detail| title.child(caption(detail))),
+                        row_ui()
+                            .justify_between()
+                            .items_start()
+                            .gap_2()
+                            .child(
+                                col()
+                                    .min_w_0()
+                                    .gap_1()
+                                    .child(caption(self.heading).text_color(rgb(GOLD)))
+                                    .when_some(self.detail, |title, detail| {
+                                        title.child(caption(detail))
+                                    }),
+                            )
+                            .children(self.action),
                     )
                     .child(self.contents)
                     .children(self.footer),

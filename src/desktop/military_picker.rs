@@ -6,14 +6,14 @@ use std::collections::BTreeSet;
 use gpui::{
     AnyElement, Context, Div, ObjectFit, SharedString, Stateful, Window, div, prelude::*, px, rgb,
 };
-use gpui_component::{Disableable, Sizable, button::Button};
+use gpui_component::{Disableable, Selectable, Sizable, button::Button};
 
 use super::{
     Catalog, Editor, GOLD, JADE, LINE, MUTED, PAPER, body, caption, catalog::filter_menu, col,
-    control, matches_text, notice, panel, picture, row_ui, ui_length, unit_tooltip::UnitTooltip,
+    control, matches_text, notice, picture, row_ui, ui_length, unit_tooltip::UnitTooltip,
 };
 use crate::{
-    config::{CLASSES, Seat},
+    config::CLASSES,
     game::units::{ELEMENTS, RETINUE_SLOTS, Unit, UnitCatalog, caste_label},
 };
 
@@ -43,7 +43,72 @@ enum UnitSort {
     CostHigh,
     CostLow,
     Upkeep,
+    /// Highest first; units without the stat follow.
+    Stat(UnitStat),
 }
+
+/// Battle stats the Military popup can sort by.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum UnitStat {
+    /// Melee attacks a second, from the weapon's attack interval.
+    MeleeRate,
+    MeleeDefence,
+    Charge,
+    Morale,
+    /// A stat from the unit tooltip, by the game's name.
+    Tooltip(&'static str),
+}
+
+impl UnitStat {
+    fn value(self, unit: &Unit) -> Option<f64> {
+        match self {
+            UnitStat::MeleeRate => unit.melee_interval.map(|interval| 1. / interval),
+            UnitStat::MeleeDefence => Some(unit.melee_defence as f64),
+            UnitStat::Charge => Some(unit.charge as f64),
+            UnitStat::Morale => Some(unit.morale as f64),
+            UnitStat::Tooltip(name) => unit.stat(name),
+        }
+    }
+}
+
+const STAT_SORTS: [(UnitStat, &str); 15] = [
+    (UnitStat::MeleeRate, "Fastest melee attack rate"),
+    (UnitStat::MeleeDefence, "Highest melee defence"),
+    (UnitStat::Charge, "Highest charge bonus"),
+    (UnitStat::Morale, "Highest morale"),
+    (
+        UnitStat::Tooltip("stat_melee_damage_base"),
+        "Highest melee damage",
+    ),
+    (
+        UnitStat::Tooltip("stat_melee_damage_ap"),
+        "Highest armour-piercing melee damage",
+    ),
+    (UnitStat::Tooltip("stat_armour_base"), "Highest armour"),
+    (
+        UnitStat::Tooltip("stat_shield_defence"),
+        "Highest shield defence",
+    ),
+    (
+        UnitStat::Tooltip("stat_shield_armour"),
+        "Highest shield armour",
+    ),
+    (
+        UnitStat::Tooltip("stat_missile_block_chance"),
+        "Highest missile block chance",
+    ),
+    (
+        UnitStat::Tooltip("scalar_missile_damage_base"),
+        "Highest missile damage",
+    ),
+    (
+        UnitStat::Tooltip("scalar_missile_damage_ap"),
+        "Highest armour-piercing missile damage",
+    ),
+    (UnitStat::Tooltip("scalar_missile_range"), "Longest range"),
+    (UnitStat::Tooltip("stat_ammo"), "Most ammunition"),
+    (UnitStat::Tooltip("scalar_speed"), "Fastest"),
+];
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct UnitFilters {
@@ -248,53 +313,185 @@ impl Editor {
                 UnitSort::CostHigh => b.cost.cmp(&a.cost),
                 UnitSort::CostLow => a.cost.cmp(&b.cost),
                 UnitSort::Upkeep => a.upkeep.cmp(&b.upkeep),
+                UnitSort::Stat(stat) => match (stat.value(a), stat.value(b)) {
+                    (Some(a), Some(b)) => b.total_cmp(&a),
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => std::cmp::Ordering::Equal,
+                },
             };
             order.then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
         });
-        let page = self.catalog_page(Catalog::Units, entries.len());
-        let factor = self.text_size.factor();
-        let width = window.viewport_size().width;
-        let columns = if width < px(1150. * factor) {
-            2
-        } else if width >= px(1600. * factor) {
-            4
-        } else {
-            3
-        };
-        self.catalog_column()
-            .gap_2()
-            .child(self.retinue_bar(catalog, cx))
+        // The side panel takes about a third of the width, as in the Skill picker.
+        let columns = self.choice_columns(window);
+        let candidate = self
+            .unit_candidate
+            .as_deref()
+            .and_then(|key| catalog.get(key));
+        let results = col()
+            .min_w_0()
+            .flex_1()
+            .min_h_0()
+            .gap_1()
             .child(self.search_box())
             .child(self.unit_filter_bar(catalog, cx))
-            .child(self.pagination(Catalog::Units, page, cx))
             .child(
                 self.catalog_results(
                     Catalog::Units,
                     col()
                         .gap_2()
-                        .child(
-                            div()
-                                .grid()
-                                .grid_cols(columns)
-                                .gap_2()
-                                .items_start()
-                                .children(
-                                    entries[page.range()]
-                                        .iter()
-                                        .map(|unit| self.unit_card(unit, cx)),
-                                ),
-                        )
+                        .when(columns > 1, |grid| {
+                            grid.grid().grid_cols(columns).items_start()
+                        })
+                        .children(entries.iter().map(|unit| self.unit_card(unit, cx)))
                         .when(entries.is_empty(), |list| {
                             list.child(notice("No units match the current filters.", MUTED))
                         }),
+                ),
+            );
+        let (retinue, retinue_detail) = self.retinue_bar(catalog, cx);
+        // As in the Skill picker: the retinue on top, like the tree, and the clicked unit
+        // below it, like the selected skill.
+        let side = col()
+            .gap_3()
+            .child(retinue)
+            .child(self.unit_preview(candidate, cx));
+        self.catalog_column()
+            .gap_2()
+            .child(
+                row_ui().flex_1().min_h_0().gap_2().child(results).child(
+                    super::skill_editor::selection_panel(
+                        "military-side",
+                        "RETINUE",
+                        Some(retinue_detail),
+                        side,
+                    )
+                    .when(!self.character().retinue.is_empty(), |panel| {
+                        panel.action(
+                            control("clear-retinue", false)
+                                .h(ui_length(24.))
+                                .px_2()
+                                .flex_shrink_0()
+                                .text_size(ui_length(11.))
+                                .child("Use class default")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.character_mut().retinue.clear();
+                                    this.retinue_gaps.clear();
+                                    this.edited(cx);
+                                })),
+                        )
+                    })
+                    .build(),
                 ),
             )
             .into_any_element()
     }
 
-    /// The chosen units in slot order, each removable, with a note on how they are used.
-    /// With none chosen, the class's default retinue, which the first added unit replaces.
-    fn retinue_bar(&self, catalog: &UnitCatalog, cx: &mut Context<Self>) -> Div {
+    /// The unit clicked in the list, boxed as its tooltip shows it under its type, class and
+    /// tier, with the button that adds it to the retinue above the box.
+    fn unit_preview(&self, unit: Option<&Unit>, cx: &mut Context<Self>) -> Div {
+        let frame = col().min_w_0().gap_2();
+        let Some(unit) = unit else {
+            return frame.child(body(
+                "Click a unit in the list to see it here. Hover a unit for its full stats.",
+            ));
+        };
+        let retinue = &self.character().retinue;
+        let chosen = retinue.iter().filter(|key| **key == unit.key).count();
+        let full = retinue.len() >= RETINUE_SLOTS;
+        let key = unit.key.clone();
+        let tone = element_tone(unit.element);
+        frame
+            .child(
+                row_ui()
+                    .gap_3()
+                    .items_center()
+                    .flex_wrap()
+                    .child(
+                        Button::new("add-unit-to-retinue")
+                            .small()
+                            .disabled(full)
+                            .label(if full {
+                                "Retinue full"
+                            } else {
+                                "Add to retinue"
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                // Into the first empty slot.
+                                if let Some(slot) =
+                                    this.retinue_slots().iter().position(Option::is_none)
+                                {
+                                    this.fill_retinue_slot(slot, key.clone(), cx);
+                                }
+                            })),
+                    )
+                    .when(chosen > 0, |row| {
+                        row.child(caption(format!("In retinue × {chosen}")).text_color(rgb(JADE)))
+                    }),
+            )
+            // Boxed as the Skill picker boxes the selected skill.
+            .child(super::unit_tooltip::unit_details(
+                self,
+                unit,
+                super::hover_card::frame().w_full().gap_3().child(
+                    row_ui()
+                        .gap_2()
+                        .flex_wrap()
+                        .child(caption(unit.caste_label()))
+                        .when(!unit.class.is_empty(), |line| {
+                            line.child(caption(unit.class.clone()))
+                        })
+                        .when_some(unit.element, |line, element| {
+                            line.child(caption(element_name(element)).text_color(rgb(tone)))
+                        })
+                        .child(caption(format!("Tier {}", unit.tier))),
+                ),
+            ))
+    }
+
+    /// The chosen retinue as the popup lays it out: the units in order, skipping the slots
+    /// left empty by removing a unit.
+    fn retinue_slots(&self) -> Vec<Option<String>> {
+        let mut units = self.character().retinue.iter();
+        (0..RETINUE_SLOTS)
+            .map(|slot| {
+                if self.retinue_gaps.contains(&slot) {
+                    None
+                } else {
+                    units.next().cloned()
+                }
+            })
+            .collect()
+    }
+
+    /// Saves `slots` as the retinue, remembering the empty slots between units.
+    fn set_retinue_slots(&mut self, slots: Vec<Option<String>>, cx: &mut Context<Self>) {
+        let last = slots.iter().rposition(Option::is_some).unwrap_or(0);
+        self.retinue_gaps = (0..last).filter(|slot| slots[*slot].is_none()).collect();
+        self.character_mut().retinue = slots.into_iter().flatten().collect();
+        self.edited(cx);
+    }
+
+    /// Puts the unit with `key` into the empty retinue slot `slot`. With no units chosen,
+    /// the unit replaces the class default retinue.
+    fn fill_retinue_slot(&mut self, slot: usize, key: String, cx: &mut Context<Self>) {
+        let mut slots = self.retinue_slots();
+        if slots[slot].is_none() {
+            slots[slot] = Some(key);
+            self.set_retinue_slots(slots, cx);
+        }
+    }
+
+    fn empty_retinue_slot(&mut self, slot: usize, cx: &mut Context<Self>) {
+        let mut slots = self.retinue_slots();
+        slots[slot] = None;
+        self.set_retinue_slots(slots, cx);
+    }
+
+    /// The chosen units in slot order, each removable, in a grid of three columns filled
+    /// top to bottom, and the line under the panel's heading. With none chosen, the class's
+    /// default retinue, which the first added unit replaces.
+    fn retinue_bar(&self, catalog: &UnitCatalog, cx: &mut Context<Self>) -> (Div, String) {
         let chosen = &self.character().retinue;
         let default = chosen.is_empty();
         let retinue: &[String] = if default {
@@ -302,18 +499,17 @@ impl Editor {
         } else {
             chosen
         };
-        let note = match self.seat() {
-            Seat::Founder => {
-                "The founder's opening army deploys with these units on turn one. With none \
-                 chosen, it keeps the campaign's default starting units."
-            }
-            Seat::Court(_) => {
-                "The officer brings these units when you appoint them to lead an army. \
-                 With none chosen, they bring their class's default retinue."
-            }
-        };
-        let slots = (0..RETINUE_SLOTS).map(|slot| {
-            let unit_key = retinue.get(slot);
+        let laid_out = self.retinue_slots();
+        let addable = self
+            .unit_candidate
+            .clone()
+            .filter(|key| catalog.get(key).is_some());
+        let slot = |slot: usize| {
+            let unit_key = if default {
+                retinue.get(slot)
+            } else {
+                laid_out[slot].as_ref()
+            };
             let unit = unit_key.and_then(|key| catalog.get(key));
             let card = unit.and_then(|unit| {
                 unit.card
@@ -327,17 +523,43 @@ impl Editor {
                 (None, None) => "Empty".into(),
             };
             let tooltip = unit.map(|unit| UnitTooltip::new(cx.weak_entity(), unit.key.clone()));
+            let inspected =
+                unit.is_some_and(|unit| self.unit_candidate.as_ref() == Some(&unit.key));
             col()
                 .id(("retinue-slot", slot))
                 .when_some(tooltip, |card, tooltip| card.tooltip(tooltip.builder()))
-                .w(ui_length(92.))
-                .flex_shrink_0()
+                // Clicking a unit shows it in the box below, as clicking its card does.
+                .when_some(unit.map(|unit| unit.key.clone()), |card, key| {
+                    card.cursor_pointer()
+                        .hover(|style| style.border_color(rgb(GOLD)))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.unit_candidate = Some(key.clone());
+                            cx.notify();
+                        }))
+                })
+                // Clicking an empty slot adds the unit shown in the box below.
+                .when_some(
+                    addable.clone().filter(|_| unit_key.is_none()),
+                    |card, key| {
+                        card.cursor_pointer()
+                            .hover(|style| style.border_color(rgb(GOLD)))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.fill_retinue_slot(slot, key.clone(), cx);
+                            }))
+                    },
+                )
+                .relative()
+                .w_full()
+                .min_w_0()
+                .overflow_hidden()
                 .gap_1()
                 .items_center()
                 .p_1()
                 .rounded(px(5.))
                 .border_1()
-                .border_color(rgb(if unit_key.is_some() && !default {
+                .border_color(rgb(if inspected {
+                    GOLD
+                } else if unit_key.is_some() && !default {
                     0x806742
                 } else {
                     LINE
@@ -366,63 +588,51 @@ impl Editor {
                         }))
                         .child(label),
                 )
-                // Empty slots keep the button's room, hidden, so every slot is the same height.
-                .child(
-                    div()
-                        .when(unit_key.is_none() || default, |button| button.invisible())
-                        .child(
-                            Button::new(("remove-retinue-unit", slot))
-                                .outline()
-                                .xsmall()
-                                .label("Remove")
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    let retinue = &mut this.character_mut().retinue;
-                                    if slot < retinue.len() {
-                                        retinue.remove(slot);
-                                    }
-                                    this.edited(cx);
-                                })),
-                        ),
-                )
-        });
-        panel()
-            .p_3()
-            .gap_2()
-            .child(
-                row_ui()
-                    .gap_3()
-                    .items_center()
-                    .flex_wrap()
-                    .child(
-                        caption(if default {
-                            format!(
-                                "CLASS DEFAULT RETINUE · {} OF {RETINUE_SLOTS} UNITS",
-                                retinue.len()
-                            )
-                        } else {
-                            format!("RETINUE · {} OF {RETINUE_SLOTS} UNITS", retinue.len())
-                        })
-                        .text_color(rgb(PAPER)),
+                // Chosen units have a × at the top right that removes them.
+                .when(unit_key.is_some() && !default, |card| {
+                    card.child(
+                        div()
+                            .id(("remove-retinue-unit", slot))
+                            .absolute()
+                            .top(px(0.))
+                            .right(px(2.))
+                            .px_1()
+                            .text_size(ui_length(18.))
+                            .line_height(ui_length(20.))
+                            .text_color(rgb(MUTED))
+                            .cursor_pointer()
+                            .hover(|cross| cross.text_color(rgb(super::CINNABAR)))
+                            .child("×")
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.empty_retinue_slot(slot, cx);
+                            })),
                     )
-                    .when(default && !retinue.is_empty(), |row| {
-                        row.child(caption("Adding a unit replaces the default retinue."))
-                    })
-                    .when(!default, |row| {
-                        row.child(
-                            control("clear-retinue", false)
-                                .h(ui_length(24.))
-                                .px_2()
-                                .text_size(ui_length(11.))
-                                .child("Use class default")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.character_mut().retinue.clear();
-                                    this.edited(cx);
-                                })),
-                        )
-                    }),
-            )
-            .child(body(note))
-            .child(row_ui().gap_2().flex_wrap().children(slots))
+                })
+        };
+        let detail = if default {
+            format!("Class default · {} of {RETINUE_SLOTS} units", retinue.len())
+        } else {
+            format!("{} of {RETINUE_SLOTS} units", retinue.len())
+        };
+        // Slots 1 and 2 in the first column, 3 and 4 in the second, 5 and 6 in the third.
+        let grid = row_ui()
+            .gap_2()
+            .items_start()
+            .children((0..RETINUE_SLOTS.div_ceil(2)).map(|column| {
+                col()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_2()
+                    .children((column * 2..(column * 2 + 2).min(RETINUE_SLOTS)).map(slot))
+            }));
+        let contents = col()
+            .gap_2()
+            .when(default && !retinue.is_empty(), |list| {
+                list.child(caption("Adding a unit replaces the default retinue."))
+            })
+            .child(grid);
+        (contents, detail)
     }
 
     fn unit_filter_bar(&self, catalog: &UnitCatalog, cx: &mut Context<Self>) -> Div {
@@ -471,54 +681,67 @@ impl Editor {
             ))
             .child(filter_menu(
                 "Sort by",
-                vec![
+                [
                     (UnitSort::Name, "Name"),
                     (UnitSort::TierHigh, "Highest tier"),
                     (UnitSort::TierLow, "Lowest tier"),
                     (UnitSort::CostHigh, "Highest cost"),
                     (UnitSort::CostLow, "Lowest cost"),
                     (UnitSort::Upkeep, "Lowest upkeep"),
-                ],
+                ]
+                .into_iter()
+                .chain(STAT_SORTS.map(|(stat, label)| (UnitSort::Stat(stat), label)))
+                .collect(),
                 filters.sort,
                 |this, v| this.unit_filters.sort = v,
                 cx,
             ))
     }
 
+    /// Compact unit summary, the size of a career card. Hovering shows the full unit;
+    /// clicking shows it above the list, where it can be added to the retinue.
     fn unit_card(&self, unit: &Unit, cx: &mut Context<Self>) -> Stateful<Div> {
-        let retinue = &self.character().retinue;
-        let chosen = retinue.iter().filter(|key| **key == unit.key).count();
-        let full = retinue.len() >= RETINUE_SLOTS;
+        let chosen = self
+            .character()
+            .retinue
+            .iter()
+            .filter(|key| **key == unit.key)
+            .count();
+        let inspected = self.unit_candidate.as_deref() == Some(unit.key.as_str());
         let card = unit
             .card
             .as_ref()
             .and_then(|card| self.catalog_art(unit.card_source, card))
             .map(|art| format!("{art}{}", super::CARD_SUFFIX));
         let key = unit.key.clone();
-        let tone = element_tone(unit.element);
-        let stat = |label: &'static str, value: i64| {
-            row_ui()
-                .gap_1()
-                .child(caption(label))
-                .child(caption(value.to_string()).text_color(rgb(PAPER)))
+        let tone = unit.element.map(|element| element_tone(Some(element)));
+        let lead = if chosen > 0 {
+            format!("In retinue × {chosen} · ")
+        } else {
+            String::new()
         };
-        panel()
-            .id(SharedString::from(format!("unit-{}", unit.key)))
-            .tooltip(UnitTooltip::new(cx.weak_entity(), unit.key.clone()).builder())
-            .min_w_0()
-            .px_3()
-            .py_2()
-            .gap_2()
-            .when(chosen > 0, |card| card.border_color(rgb(GOLD)))
+        let tags = match unit.element {
+            Some(element) => format!("{} · Tier {}", element_name(element), unit.tier),
+            None => format!("Tier {}", unit.tier),
+        };
+        let button = Button::new(SharedString::from(format!("unit-{}", unit.key)))
+            .outline()
+            .w_full()
+            .h(ui_length(72.))
+            .justify_start()
+            .px_2()
+            .overflow_hidden()
+            .selected(inspected)
             .child(
                 row_ui()
+                    .w_full()
                     .min_w_0()
-                    .gap_3()
-                    .items_start()
+                    .gap_2()
+                    .items_center()
                     .child(
                         div()
-                            .w(ui_length(48.))
-                            .h(ui_length(48. / super::CARD_ASPECT))
+                            .w(ui_length(56. * super::CARD_ASPECT))
+                            .h(ui_length(56.))
                             .flex_shrink_0()
                             .overflow_hidden()
                             .child(picture(card, "⚔", ObjectFit::Contain)),
@@ -527,74 +750,57 @@ impl Editor {
                         col()
                             .flex_1()
                             .min_w_0()
-                            .gap_1()
+                            .items_start()
                             .child(
                                 body(unit.title.clone())
-                                    .text_color(rgb(PAPER))
-                                    .font_weight(gpui::FontWeight::SEMIBOLD),
+                                    .w_full()
+                                    .truncate()
+                                    .text_color(rgb(PAPER)),
                             )
                             .child(
                                 row_ui()
-                                    .gap_2()
-                                    .flex_wrap()
-                                    .child(caption(if unit.class.is_empty() {
-                                        unit.caste_label().to_owned()
-                                    } else {
-                                        unit.class.clone()
-                                    }))
-                                    .when_some(unit.element, |line, element| {
+                                    .w_full()
+                                    .min_w_0()
+                                    .items_center()
+                                    .gap_1()
+                                    .when(chosen > 0, |line| {
                                         line.child(
-                                            caption(element_name(element)).text_color(rgb(tone)),
+                                            caption(lead).flex_shrink_0().text_color(rgb(JADE)),
                                         )
                                     })
-                                    .child(caption(format!("Tier {}", unit.tier))),
+                                    .when_some(tone, |line, tone| line.child(super::dot(tone, 7.)))
+                                    .child(caption(tags).flex_1().min_w_0().truncate()),
                             )
                             .child(
-                                row_ui()
-                                    .gap_3()
-                                    .flex_wrap()
-                                    .child(stat("Cost", unit.cost))
-                                    .child(stat("Upkeep", unit.upkeep)),
-                            )
-                            .child(
-                                row_ui()
-                                    .gap_3()
-                                    .flex_wrap()
-                                    .child(stat("Attack", unit.melee_attack))
-                                    .child(stat("Defence", unit.melee_defence))
-                                    .child(stat("Charge", unit.charge))
-                                    .child(stat("Morale", unit.morale)),
-                            )
-                            .when(chosen > 0, |details| {
-                                details.child(
-                                    caption(format!("In retinue × {chosen}")).text_color(rgb(JADE)),
-                                )
-                            }),
+                                caption(format!(
+                                    "{} · Cost {} · Upkeep {}",
+                                    unit_class(unit),
+                                    unit.cost,
+                                    unit.upkeep
+                                ))
+                                .w_full()
+                                .truncate(),
+                            ),
                     ),
             )
-            .when(!unit.description.is_empty(), |card| {
-                card.child(body(unit.description.clone()).w_full())
-            })
-            .child(
-                row_ui().justify_end().child(
-                    Button::new(SharedString::from(format!("add-unit-{}", unit.key)))
-                        .outline()
-                        .small()
-                        .compact()
-                        .disabled(full)
-                        .label(if full {
-                            "Retinue full"
-                        } else {
-                            "Add to retinue"
-                        })
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            let retinue = &mut this.character_mut().retinue;
-                            if retinue.len() < RETINUE_SLOTS {
-                                retinue.push(key.clone());
-                            }
-                            this.edited(cx);
-                        })),
-                ),
-            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.unit_candidate = Some(key.clone());
+                cx.notify();
+            }));
+        div()
+            .id(SharedString::from(format!("unit-hover-{}", unit.key)))
+            .w_full()
+            .min_w_0()
+            .child(button)
+            .tooltip(UnitTooltip::new(cx.weak_entity(), unit.key.clone()).builder())
+    }
+}
+
+/// The unit's class, or its type when the campaign gives none.
+fn unit_class(unit: &Unit) -> String {
+    if unit.class.is_empty() {
+        unit.caste_label().to_owned()
+    } else {
+        unit.class.clone()
     }
 }

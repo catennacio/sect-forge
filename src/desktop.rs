@@ -339,6 +339,11 @@ struct Editor {
     trait_candidate: Option<String>,
     /// The career clicked in the career popup, shown in full beside the cards.
     career_candidate: Option<String>,
+    /// The unit clicked in the Military popup, shown above the cards.
+    unit_candidate: Option<String>,
+    /// Retinue slots in the Military popup left empty between chosen units, after removing
+    /// one, so that the next unit added can take its place. The saved retinue has no gaps.
+    retinue_gaps: std::collections::BTreeSet<usize>,
     career_filters: game::career_search::CareerFilters,
     portrait_filters: PortraitFilters,
     city_filter: &'static str,
@@ -665,6 +670,8 @@ impl Editor {
             trait_sort: Default::default(),
             trait_candidate: None,
             career_candidate: None,
+            unit_candidate: None,
+            retinue_gaps: Default::default(),
             career_filters: Default::default(),
             portrait_filters: PortraitFilters::default(),
             city_filter: "All",
@@ -4014,6 +4021,8 @@ impl Editor {
         self.skill_template_preview = None;
         self.skill_candidate = None;
         self.career_candidate = None;
+        self.unit_candidate = None;
+        self.retinue_gaps.clear();
         self.trait_candidate = None;
         self.set_character_tab(CharacterTab::Identity);
         self.set_results_page(0);
@@ -4161,6 +4170,8 @@ impl Editor {
         self.config = previous;
         self.skill_candidate = None;
         self.career_candidate = None;
+        self.unit_candidate = None;
+        self.retinue_gaps.clear();
         self.trait_candidate = None;
         self.skill_template_preview = None;
         self.inspecting = None;

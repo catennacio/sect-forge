@@ -67,7 +67,8 @@ fn frame() -> Div {
         .shadow_lg()
 }
 
-fn unit_details(editor: &Editor, unit: &Unit, frame: Div) -> Div {
+/// The tooltip's contents for `unit`, added to `frame`.
+pub(super) fn unit_details(editor: &Editor, unit: &Unit, frame: Div) -> Div {
     // The game's colour for the unit group, such as green for wood units.
     let tone = unit
         .group_colour
@@ -258,15 +259,14 @@ fn unit_details(editor: &Editor, unit: &Unit, frame: Div) -> Div {
         .when(!unit.bullets.is_empty(), |frame| frame.child(bullets))
         .when(!unit.abilities.is_empty(), |frame| frame.child(abilities))
         .child(stats)
-        .child(
-            div()
-                .text_size(ui_length(11.))
-                .text_color(rgb(MUTED))
-                .child(
-                    "Base values from the campaign's data. Commanders, skills and research \
-                     change them in game, and can unlock more abilities.",
-                ),
-        )
+        .when(!unit.description.is_empty(), |frame| {
+            frame.child(
+                div()
+                    .text_size(ui_length(12.))
+                    .text_color(rgb(MUTED))
+                    .child(unit.description.clone()),
+            )
+        })
 }
 
 fn stat_cell(stat: &Stat, icon: Option<String>) -> Div {
