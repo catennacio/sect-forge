@@ -178,6 +178,8 @@ struct ExpandedMap {
     map: expanded::CampaignMap,
     pins: Vec<map_portraits::WarlordPin>,
     art: [usize; 2],
+    /// MTU's pack, where 190 Expanded's `3k_mtu_` equipment finds its icons.
+    mtu_art: Option<(usize, Arc<Pack>)>,
     careers: Result<Vec<Career>, String>,
     catalog: Result<CharacterCatalog, String>,
 }
@@ -797,7 +799,7 @@ impl Editor {
                             editor.load_campaign_roster(cx);
                             editor.expanded_loading = false;
                             if let Some(Ok(map)) = editor.expanded_map.take() {
-                                for id in map.art {
+                                for id in map.art.into_iter().chain(map.mtu_art.map(|(id, _)| id)) {
                                     editor.artwork.discard(id);
                                 }
                             }
@@ -1416,16 +1418,21 @@ impl Editor {
             let careers = game
                 .expanded_careers(&pack, &characters)
                 .map_err(|error| format!("{error:#}"));
-            let overhaul = expanded::overhaul_pack(&game::workshop_packs())
+            let workshop = game::workshop_packs();
+            let overhaul = expanded::overhaul_pack(&workshop)
                 .map(|path| game::open_pack(&path))
                 .transpose()?;
+            // Artwork only: without MTU the items keep working and show the placeholder.
+            let mtu = expanded::mtu_pack(&workshop)
+                .and_then(|path| game::open_pack(&path).ok())
+                .map(Arc::new);
             let catalog = CharacterCatalog::read(
                 &game,
                 Some([&pack, &characters]),
                 overhaul.as_slice().iter().collect::<Vec<_>>().as_slice(),
             )
             .map_err(|error| format!("{error:#}"));
-            Ok::<_, anyhow::Error>(([pack, characters], map, pins, careers, catalog))
+            Ok::<_, anyhow::Error>(([pack, characters], mtu, map, pins, careers, catalog))
         });
         cx.spawn(async move |entity, cx| {
             let result = work.await;
@@ -1440,10 +1447,11 @@ impl Editor {
                     }
                     editor.expanded_loading = false;
                     editor.expanded_map = Some(match result {
-                        Ok((packs, map, pins, careers, catalog)) => Ok(ExpandedMap {
+                        Ok((packs, mtu, map, pins, careers, catalog)) => Ok(ExpandedMap {
                             map,
                             pins,
                             art: packs.map(|pack| editor.artwork.register(pack)),
+                            mtu_art: mtu.map(|pack| (editor.artwork.register(pack.clone()), pack)),
                             careers,
                             catalog,
                         }),
@@ -1482,11 +1490,13 @@ impl Editor {
     }
 
     fn catalog_art(&self, source: usize, path: &str) -> Option<String> {
+        let expanded = self
+            .config
+            .expanded_compat
+            .then(|| self.expanded_map.as_ref()?.as_ref().ok())
+            .flatten();
         let overlays = if self.config.expanded_compat {
-            self.expanded_map
-                .as_ref()
-                .and_then(|r| r.as_ref().ok())
-                .map(|m| m.art)
+            expanded.map(|map| map.art)
         } else if self.config.trom_compat {
             self.library.as_ref()?.trom_art
         } else {
@@ -1494,7 +1504,11 @@ impl Editor {
         };
         match (source, overlays) {
             (1, Some([id, _])) | (2, Some([_, id])) => Some(asset(id, path)),
-            _ => self.art(path),
+            _ => self.art(path).or_else(|| {
+                let (id, pack) = expanded?.mtu_art.as_ref()?;
+                pack.file(path, true)?;
+                Some(asset(*id, path))
+            }),
         }
     }
 

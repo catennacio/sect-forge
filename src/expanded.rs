@@ -14,6 +14,8 @@ use crate::{
 const REGION_PACK: (&str, &str) = ("3240150507", "!!190_expanded_region.pack");
 const CHARACTER_PACK: (&str, &str) = ("2875547086", "!!190_expanded_with_characters.pack");
 const OVERHAUL_PACK: (&str, &str) = ("3010906135", "!!190_expanded_overhauladdition.pack");
+/// MTU, the mod 190 Expanded builds on. Its `3k_mtu_` equipment art ships only here.
+const MTU_PACK: (&str, &str) = ("1812159400", "[mod]Lady_bian_FLC.pack");
 pub(crate) const REBELS: &str = "3k_dlc04_faction_rebels";
 
 pub(crate) fn packs(workshop: &[PathBuf]) -> Result<[PathBuf; 2]> {
@@ -32,7 +34,15 @@ pub(crate) fn packs(workshop: &[PathBuf]) -> Result<[PathBuf; 2]> {
 
 /// The optional 190 Expanded Overhaul Addition, which rebalances what attributes do.
 pub(crate) fn overhaul_pack(workshop: &[PathBuf]) -> Option<PathBuf> {
-    let (id, file) = OVERHAUL_PACK;
+    workshop_pack(workshop, OVERHAUL_PACK)
+}
+
+/// The MTU pack, which holds the icons of the MTU equipment 190 Expanded uses.
+pub(crate) fn mtu_pack(workshop: &[PathBuf]) -> Option<PathBuf> {
+    workshop_pack(workshop, MTU_PACK)
+}
+
+fn workshop_pack(workshop: &[PathBuf], (id, file): (&str, &str)) -> Option<PathBuf> {
     workshop
         .iter()
         .find(|path| path.ends_with(std::path::Path::new(id).join(file)))
