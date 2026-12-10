@@ -71,39 +71,57 @@ impl UnitStat {
     }
 }
 
-const STAT_SORTS: [(UnitStat, &str); 15] = [
-    (UnitStat::MeleeRate, "Fastest melee attack rate"),
-    (UnitStat::MeleeDefence, "Highest melee defence"),
-    (UnitStat::Charge, "Highest charge bonus"),
+/// In the order the unit tooltip lists the stats, named as the game names them.
+const STAT_SORTS: [(UnitStat, &str); 20] = [
     (UnitStat::Morale, "Highest morale"),
+    (UnitStat::Tooltip("stat_unit_health"), "Most hit points"),
+    (UnitStat::Charge, "Highest melee charge bonus"),
+    (UnitStat::MeleeRate, "Fastest melee attack rate"),
     (
         UnitStat::Tooltip("stat_melee_damage_base"),
-        "Highest melee damage",
+        "Highest melee damage - base",
     ),
     (
         UnitStat::Tooltip("stat_melee_damage_ap"),
-        "Highest armour-piercing melee damage",
+        "Highest melee damage - armour-piercing",
     ),
-    (UnitStat::Tooltip("stat_armour_base"), "Highest armour"),
+    (
+        UnitStat::Tooltip("stat_bonus_vs_infantry"),
+        "Highest bonus vs. infantry",
+    ),
+    (
+        UnitStat::Tooltip("stat_bonus_vs_cavalry"),
+        "Highest bonus vs. cavalry",
+    ),
+    (UnitStat::MeleeDefence, "Highest melee evasion - base"),
     (
         UnitStat::Tooltip("stat_shield_defence"),
-        "Highest shield defence",
+        "Highest melee evasion - shield",
     ),
+    (UnitStat::Tooltip("stat_armour_base"), "Highest armour"),
     (
         UnitStat::Tooltip("stat_shield_armour"),
         "Highest shield armour",
     ),
     (
         UnitStat::Tooltip("stat_missile_block_chance"),
-        "Highest missile block chance",
+        "Highest ranged block chance",
     ),
     (
         UnitStat::Tooltip("scalar_missile_damage_base"),
-        "Highest missile damage",
+        "Highest ranged damage - base",
     ),
     (
         UnitStat::Tooltip("scalar_missile_damage_ap"),
-        "Highest armour-piercing missile damage",
+        "Highest ranged damage - armour-piercing",
+    ),
+    (
+        UnitStat::Tooltip("scalar_missile_explosion_damage_base"),
+        "Highest ranged explosion - base",
+    ),
+    (
+        UnitStat::Tooltip("scalar_missile_explosion_damage_ap"),
+        "Highest ranged explosion - armour-piercing",
     ),
     (UnitStat::Tooltip("scalar_missile_range"), "Longest range"),
     (UnitStat::Tooltip("stat_ammo"), "Most ammunition"),

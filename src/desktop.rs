@@ -4327,7 +4327,20 @@ impl Editor {
                         row_ui()
                             .justify_between()
                             .items_center()
-                            .child(self.heading(title, 24.))
+                            .child(
+                                row_ui()
+                                    .gap_3()
+                                    .items_baseline()
+                                    .min_w_0()
+                                    .child(self.heading(title, 24.))
+                                    .when(kind == Popup::Military, |title| {
+                                        title.child(caption(
+                                            "Stats may differ in game because of buffs and \
+                                             debuffs from skills, traits, research, \
+                                             commanders and other sources.",
+                                        ))
+                                    }),
+                            )
                             .child(
                                 row_ui()
                                     .gap_2()

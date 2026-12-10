@@ -2,8 +2,8 @@
 //! strengths, abilities, and the battle stats from the selected campaign's data.
 
 use gpui::{
-    Context, Div, FontWeight, ObjectFit, Render, WeakEntity, Window, div, prelude::*, px, relative,
-    rgb,
+    Context, Div, FontWeight, ObjectFit, Render, SharedString, WeakEntity, Window, div, prelude::*,
+    px, relative, rgb,
 };
 
 use super::{Editor, GOLD, LINE, MUTED, PAPER, col, picture, row_ui, ui_length};
@@ -156,8 +156,10 @@ pub(super) fn unit_details(editor: &Editor, unit: &Unit, frame: Div) -> Div {
                         .child(unit.title.to_uppercase()),
                 ),
         );
-    let price = |icon: Option<String>, value: i64, label: &'static str| {
+    let price = |icon: Option<String>, value: i64, label: &'static str, about: &'static str| {
         row_ui()
+            .id(label)
+            .tooltip(InfoTip::new(label, None, about).builder())
             .gap_1()
             .items_center()
             .child(
@@ -178,6 +180,15 @@ pub(super) fn unit_details(editor: &Editor, unit: &Unit, frame: Div) -> Div {
         .items_center()
         .child(
             row_ui()
+                .id("unit-tier")
+                .tooltip(
+                    InfoTip::new(
+                        format!("Tier {}", unit.tier),
+                        None,
+                        "Higher tiers are stronger units that cost more to recruit and keep.",
+                    )
+                    .builder(),
+                )
                 .size(ui_length(24.))
                 .flex_shrink_0()
                 .items_center()
@@ -193,39 +204,63 @@ pub(super) fn unit_details(editor: &Editor, unit: &Unit, frame: Div) -> Div {
             art(catalog.and_then(|catalog| catalog.upkeep_icon.as_ref())),
             unit.upkeep,
             "Upkeep",
+            "Paid every turn to keep the unit, before campaign modifiers.",
         ))
         .child(price(
             art(catalog.and_then(|catalog| catalog.cost_icon.as_ref())),
             unit.cost,
-            "Cost",
+            "Recruitment cost",
+            "Paid once to recruit the unit, before campaign modifiers.",
         ));
-    let bullets = col().gap_1p5().children(unit.bullets.iter().map(|bullet| {
-        row_ui()
-            .gap_2()
-            .items_center()
-            .child(
-                div()
-                    .size(ui_length(12.))
-                    .flex_shrink_0()
-                    .rounded_full()
-                    .bg(rgb(if bullet.positive { GOOD } else { BAD_BULLET })),
-            )
-            .child(
-                div()
-                    .text_size(ui_length(13.))
-                    .text_color(rgb(PAPER))
-                    .child(bullet.text.clone()),
-            )
-    }));
+    let bullets = col()
+        .gap_1p5()
+        .children(unit.bullets.iter().enumerate().map(|(index, bullet)| {
+            row_ui()
+                .id(("unit-bullet", index))
+                .when(!bullet.tooltip.is_empty(), |line| {
+                    line.tooltip(
+                        InfoTip::new(bullet.text.clone(), None, bullet.tooltip.clone()).builder(),
+                    )
+                })
+                .gap_2()
+                .items_center()
+                .child(
+                    div()
+                        .size(ui_length(12.))
+                        .flex_shrink_0()
+                        .rounded_full()
+                        .bg(rgb(if bullet.positive { GOOD } else { BAD_BULLET })),
+                )
+                .child(
+                    div()
+                        .text_size(ui_length(13.))
+                        .text_color(rgb(PAPER))
+                        .child(bullet.text.clone()),
+                )
+        }));
     let abilities = row_ui()
         .flex_wrap()
         .gap_1p5()
-        .children(unit.abilities.iter().map(|ability| {
-            let icon = div()
-                .size(ui_length(34.))
-                .flex_shrink_0()
-                .rounded_full()
-                .overflow_hidden();
+        .children(unit.abilities.iter().enumerate().map(|(index, ability)| {
+            let icon =
+                div()
+                    .id(("unit-ability", index))
+                    .tooltip(
+                        InfoTip::new(
+                            ability.name.clone(),
+                            Some(ability.kind_label.clone()).filter(|kind| !kind.is_empty()),
+                            ability.description.clone(),
+                        )
+                        .note(ability.locked.then_some(
+                            "Needs a skill, research or another campaign effect to unlock.",
+                        ))
+                        .builder(),
+                    )
+                    .when(ability.locked, |icon| icon.opacity(0.4))
+                    .size(ui_length(34.))
+                    .flex_shrink_0()
+                    .rounded_full()
+                    .overflow_hidden();
             let icon = match ability.kind {
                 // Attribute art is already a gold medallion.
                 AbilityKind::Attribute => icon,
@@ -246,10 +281,13 @@ pub(super) fn unit_details(editor: &Editor, unit: &Unit, frame: Div) -> Div {
         .children(unit.stats.chunks(2).map(|pair| {
             row_ui()
                 .gap(ui_length(18.))
-                .children(
-                    pair.iter()
-                        .map(|stat| stat_cell(stat, art(stat.icon.as_ref()))),
-                )
+                .children(pair.iter().map(|stat| {
+                    stat_cell(stat, art(stat.icon.as_ref()))
+                        .id(SharedString::from(format!("unit-stat-{}", stat.name)))
+                        .tooltip(
+                            InfoTip::new(stat.label.clone(), None, stat.tooltip.clone()).builder(),
+                        )
+                }))
                 .when(pair.len() == 1, |row| row.child(div().flex_1()))
         }));
     frame
@@ -341,4 +379,90 @@ fn capitalise(text: &str) -> String {
         .next()
         .map(|first| first.to_uppercase().chain(chars).collect())
         .unwrap_or_default()
+}
+
+/// A tooltip naming one part of the unit tooltip, as the game's do: a title, an optional
+/// kind under it, then what it does.
+#[derive(Clone)]
+struct InfoTip {
+    title: SharedString,
+    kind: Option<SharedString>,
+    body: SharedString,
+    note: Option<&'static str>,
+}
+
+impl InfoTip {
+    fn new(
+        title: impl Into<SharedString>,
+        kind: Option<String>,
+        body: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            title: title.into(),
+            kind: kind.map(Into::into),
+            body: body.into(),
+            note: None,
+        }
+    }
+
+    /// A line under the text, in gold.
+    fn note(mut self, note: Option<&'static str>) -> Self {
+        self.note = note;
+        self
+    }
+
+    fn builder(self) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
+        move |_, cx| cx.new(|_| self.clone()).into()
+    }
+}
+
+impl Render for InfoTip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        // A set width, so long text wraps inside the box.
+        col()
+            .w(ui_length(WIDTH))
+            .p_3()
+            .gap_2()
+            .bg(rgb(PANEL))
+            .border_1()
+            .border_color(rgb(LINE))
+            .rounded(px(6.))
+            .shadow_lg()
+            .child(
+                col()
+                    .child(
+                        div()
+                            .text_size(ui_length(13.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(PAPER))
+                            .child(self.title.to_uppercase()),
+                    )
+                    .when_some(self.kind.clone(), |title, kind| {
+                        title.child(
+                            div()
+                                .text_size(ui_length(12.))
+                                .text_color(rgb(MUTED))
+                                .child(kind),
+                        )
+                    }),
+            )
+            .when(!self.body.is_empty(), |tip| {
+                tip.child(
+                    div()
+                        .w_full()
+                        .text_size(ui_length(13.))
+                        .text_color(rgb(PAPER))
+                        .child(self.body.clone()),
+                )
+            })
+            .when_some(self.note, |tip, note| {
+                tip.child(
+                    div()
+                        .w_full()
+                        .text_size(ui_length(12.))
+                        .text_color(rgb(GOLD))
+                        .child(note),
+                )
+            })
+    }
 }

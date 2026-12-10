@@ -131,7 +131,7 @@ fn replace_terms(text: &str, labels: &Localization) -> String {
 }
 
 /// Removes the game's [[col:...]] and similar text markup.
-fn strip_markup(text: &str) -> String {
+pub(super) fn strip_markup(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(start) = rest.find("[[") {

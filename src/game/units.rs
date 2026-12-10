@@ -57,12 +57,20 @@ pub type Art = (usize, String);
 #[derive(Clone, Debug)]
 pub struct Bullet {
     pub text: String,
+    /// What the line means, from the game's tooltip for it.
+    pub tooltip: String,
     pub positive: bool,
 }
 
 #[derive(Clone, Debug)]
 pub struct Ability {
     pub icon: Option<Art>,
+    pub name: String,
+    /// The ability's type, such as Passive Buff or Mobile Cavalry Formation.
+    pub kind_label: String,
+    pub description: String,
+    /// The game shows it only once a skill, research or another campaign effect unlocks it.
+    pub locked: bool,
     pub kind: AbilityKind,
     /// The background the game draws behind the icon, as `0xRRGGBB`.
     pub colour: Option<u32>,
@@ -82,6 +90,10 @@ pub enum AbilityKind {
 pub struct Stat {
     /// The game's name for the stat, such as `stat_morale`.
     pub name: String,
+    /// The stat's name in game, such as Morale.
+    pub label: String,
+    /// What the stat does, from the game's tooltip.
+    pub tooltip: String,
     pub icon: Option<Art>,
     pub value: f64,
     pub max: f64,
@@ -279,13 +291,19 @@ struct BattleData {
     melee_weapons: BTreeMap<String, Row>,
     missile_weapons: BTreeMap<String, Row>,
     projectiles: BTreeMap<String, Row>,
+    explosions: BTreeMap<String, Row>,
     shields: BTreeMap<String, Row>,
     armour: BTreeMap<String, Row>,
-    templates: BTreeMap<String, Row>,
+    templates: BTreeMap<String, Vec<Row>>,
     composed: BTreeMap<String, Row>,
     men: BTreeMap<String, Row>,
     mounts: BTreeMap<String, Row>,
     entities: BTreeMap<String, Row>,
+    /// Each land unit's hit points at Ultra size over all its entities, then its entities
+    /// that the unit size scales and those it doesn't.
+    health: BTreeMap<String, (f64, f64, f64)>,
+    /// The share of its Ultra soldiers a unit fields at the player's unit size.
+    scale: f64,
 }
 
 impl BattleData {
@@ -294,25 +312,84 @@ impl BattleData {
             melee_weapons: by_key(sources, "melee_weapons", "key")?,
             missile_weapons: by_key(sources, "missile_weapons", "key")?,
             projectiles: by_key(sources, "projectiles", "key")?,
+            explosions: by_key(sources, "projectiles_explosions", "key").unwrap_or_default(),
             shields: by_key(sources, "unit_shield_types", "key")?,
             armour: by_key(sources, "unit_armour_types", "key")?,
-            templates: by_key(sources, "land_units_templates", "land_unit")?,
+            templates: sources
+                .effective("land_units_templates", &["land_unit", "composed_entity"])?
+                .into_iter()
+                .fold(
+                    BTreeMap::new(),
+                    |mut templates: BTreeMap<String, Vec<Row>>, row| {
+                        templates
+                            .entry(field(&row, "land_unit").to_owned())
+                            .or_default()
+                            .push(row);
+                        templates
+                    },
+                ),
             composed: by_key(sources, "composed_entities", "key")?,
             men: by_key(sources, "mens", "key")?,
             mounts: by_key(sources, "mounts", "key")?,
             entities: by_key(sources, "battle_entities", "key")?,
+            health: sources
+                .effective("land_units_templates", &["land_unit", "composed_entity"])?
+                .into_iter()
+                .fold(BTreeMap::new(), |mut health, row| {
+                    let (hit_points, scaled, fixed) = health
+                        .entry(field(&row, "land_unit").to_owned())
+                        .or_insert((0., 0., 0.));
+                    *hit_points += float(&row, "hp_pool");
+                    // Siege engines and their crews keep their numbers at every unit size.
+                    if row
+                        .get("scale_num_composed_entities")
+                        .and_then(|v| v.as_bool())
+                        == Some(false)
+                    {
+                        *fixed += float(&row, "num_composed_entities");
+                    } else {
+                        *scaled += float(&row, "num_composed_entities");
+                    }
+                    health
+                }),
+            // As the game sizes units: Large fields three quarters of Ultra's soldiers.
+            scale: super::unit_size()
+                .and_then(|size| {
+                    let key = [
+                        "direct_damage_small",
+                        "direct_damage_medium",
+                        "direct_damage_large",
+                        "direct_damage_ultra",
+                        "direct_damage_extreme",
+                    ]
+                    .get(usize::from(size))?;
+                    sources
+                        .effective("_kv_unit_ability_scaling_rules", &["key"])
+                        .ok()?
+                        .into_iter()
+                        .find(|row| field(row, "key") == *key)?
+                        .get("value")?
+                        .as_f64()
+                })
+                .unwrap_or(1.),
         })
     }
 
     /// How fast the unit runs, as the game's speed stat counts it.
+    /// A siege engine moves at its crew's pace, so the first entity with soldiers or mounts
+    /// sets it.
     fn speed(&self, land_unit: &Row) -> Option<f64> {
-        let template = self.templates.get(field(land_unit, "key"))?;
-        let composed = self.composed.get(field(template, "composed_entity"))?;
-        let entity = match field(composed, "mount") {
-            "" => field(self.men.get(field(composed, "man"))?, "battle_entity"),
-            mount => field(self.mounts.get(mount)?, "entity"),
-        };
-        Some((float(self.entities.get(entity)?, "run_speed") * 10.).round())
+        self.templates
+            .get(field(land_unit, "key"))?
+            .iter()
+            .find_map(|template| {
+                let composed = self.composed.get(field(template, "composed_entity"))?;
+                let entity = match field(composed, "mount") {
+                    "" => field(self.men.get(field(composed, "man"))?, "battle_entity"),
+                    mount => field(self.mounts.get(mount)?, "entity"),
+                };
+                Some((float(self.entities.get(entity)?, "run_speed") * 10.).round())
+            })
     }
 
     /// The value of the game's `stat` for a unit, where the data alone decides it.
@@ -328,6 +405,20 @@ impl BattleData {
         let value = |row: Option<&Row>, key| row.map(|row| int(row, key) as f64);
         match stat {
             "stat_morale" => value(Some(land_unit), "morale"),
+            // Every soldier at the player's unit size, at the hit points each has.
+            "stat_unit_health" => {
+                let (hit_points, scaled, fixed) = *self.health.get(field(land_unit, "key"))?;
+                let all = scaled + fixed;
+                (all > 0.)
+                    .then(|| hit_points / all * ((scaled * self.scale).floor() + fixed).max(1.))
+            }
+            // Melee attacks a minute.
+            "stat_num_melee_attack_over_time" => melee
+                .map(|weapon| float(weapon, "melee_attack_interval"))
+                .filter(|interval| *interval > 0.)
+                .map(|interval| (60. / interval).round()),
+            "stat_bonus_vs_cavalry" => value(melee, "bonus_v_cavalry"),
+            "stat_bonus_vs_infantry" => value(melee, "bonus_v_infantry"),
             "stat_charge_bonus" => value(Some(land_unit), "charge_bonus"),
             "stat_melee_damage_base" => value(melee, "damage"),
             "stat_melee_damage_ap" => value(melee, "ap_damage"),
@@ -341,6 +432,17 @@ impl BattleData {
             "scalar_missile_damage_base" => value(projectile, "damage"),
             "scalar_missile_damage_ap" => value(projectile, "ap_damage"),
             "scalar_missile_range" => value(projectile, "effective_range"),
+            "scalar_missile_explosion_damage_base" | "scalar_missile_explosion_damage_ap" => {
+                let explosion = self.explosions.get(field(projectile?, "explosion_type"))?;
+                Some(float(
+                    explosion,
+                    if stat.ends_with("_ap") {
+                        "detonation_damage_ap"
+                    } else {
+                        "detonation_damage"
+                    },
+                ))
+            }
             "stat_ammo" => projectile.map(|_| int(land_unit, "primary_ammo") as f64),
             "scalar_speed" => self.speed(land_unit),
             _ => None,
@@ -357,16 +459,36 @@ const PERCENT_STATS: [&str; 5] = [
     "stat_missile_block_chance",
 ];
 
+/// Splits the game's "[[b]]TITLE[[/b]]\\n\\n Text" tooltip into its title and text.
+fn titled(text: &str) -> (Option<String>, String) {
+    let text = text.trim();
+    let (title, body) = match text
+        .strip_prefix("[[b]]")
+        .and_then(|rest| rest.split_once("[[/b]]"))
+    {
+        Some((title, body)) => (Some(super::ceo::strip_markup(title)), body),
+        None => (None, text),
+    };
+    (title, super::ceo::strip_markup(body))
+}
+
 fn int(row: &Row, key: &str) -> i64 {
     row.get(key).and_then(|value| value.as_i64()).unwrap_or(0)
 }
 
 fn unit_labels(game: &Game, overlays: &[&Pack]) -> Localization {
-    const WANTED: [&str; 4] = [
+    const WANTED: [&str; 11] = [
         "land_units_onscreen_name_",
         "unit_description_short_texts_text_",
         "ui_unit_groupings_onscreen_",
         "ui_unit_bullet_point_enums_onscreen_name_",
+        "ui_unit_bullet_point_enums_tooltip_",
+        "unit_stat_localisations_onscreen_name_",
+        "unit_stat_localisations_tooltip_text_",
+        "unit_abilities_onscreen_name_",
+        "unit_abilities_tooltip_text_",
+        "unit_ability_types_onscreen_name_",
+        "unit_attributes_bullet_text_",
     ];
     let mut loc = Localization::new();
     for path in [
@@ -374,6 +496,10 @@ fn unit_labels(game: &Game, overlays: &[&Pack]) -> Localization {
         "text/db/unit_description_short_texts__.loc",
         "text/db/ui_unit_groupings__.loc",
         "text/db/ui_unit_bullet_point_enums__.loc",
+        "text/db/unit_stat_localisations__.loc",
+        "text/db/unit_abilities__.loc",
+        "text/db/unit_ability_types__.loc",
+        "text/db/unit_attributes__.loc",
     ] {
         if let Ok(rows) = localization(&game.pack, path)
             .or_else(|_| open_pack(&game.local_en).and_then(|pack| localization(&pack, path)))
@@ -403,11 +529,19 @@ fn unit_labels(game: &Game, overlays: &[&Pack]) -> Localization {
 
 impl Game {
     pub(crate) fn unit_catalog(&self, overlays: &[&Pack]) -> Result<UnitCatalog> {
-        let sources = Sources::new(&self.pack, overlays.iter().copied());
+        // The player's own enabled mods change units as they do in game, so their data
+        // follows the campaign's, highest priority last. Art comes from the campaign only.
+        let mods: Vec<Pack> = super::active_mods()
+            .iter()
+            .rev()
+            .filter_map(|path| open_pack(path).ok())
+            .collect();
+        let data: Vec<&Pack> = overlays.iter().copied().chain(mods.iter()).collect();
+        let sources = Sources::new(&self.pack, data.iter().copied());
         let packs: Vec<&Pack> = std::iter::once(&*self.pack)
             .chain(overlays.iter().copied())
             .collect();
-        let loc = unit_labels(self, overlays);
+        let loc = unit_labels(self, &data);
         let land: BTreeMap<String, Row> = sources
             .effective("land_units", &["key"])?
             .into_iter()
@@ -438,7 +572,7 @@ impl Game {
         let battle = BattleData::read(&sources)?;
         let groupings = by_key(&sources, "ui_unit_groupings", "key")?;
         let bullet_enums = by_key(&sources, "ui_unit_bullet_point_enums", "key")?;
-        let mut bullets: BTreeMap<String, Vec<(i64, String, bool)>> = BTreeMap::new();
+        let mut bullets: BTreeMap<String, Vec<(i64, String, bool, String)>> = BTreeMap::new();
         for row in sources.effective(
             "ui_unit_bullet_point_unit_overrides",
             &["bullet_point", "unit_key"],
@@ -458,6 +592,9 @@ impl Game {
                     point.map_or(0, |point| int(point, "sort_order")),
                     text.trim().to_owned(),
                     point.is_none_or(|point| field(point, "state") != "negative"),
+                    loc.get(&format!("ui_unit_bullet_point_enums_tooltip_{key}"))
+                        .map(|text| super::ceo::strip_markup(text))
+                        .unwrap_or_default(),
                 ));
         }
         let colours: BTreeMap<String, u32> = sources
@@ -509,6 +646,11 @@ impl Game {
                     .push((attribute.to_owned(), icon.clone()));
             }
         }
+        let text = |key: &str| {
+            loc.get(key)
+                .map(|text| super::ceo::strip_markup(text))
+                .unwrap_or_default()
+        };
         let ability_rows = by_key(&sources, "unit_abilities", "key")?;
         let mut abilities: BTreeMap<String, Vec<(AbilityKind, i64, String, Ability)>> =
             BTreeMap::new();
@@ -521,9 +663,7 @@ impl Game {
                 continue;
             };
             let flag = |name| ability.get(name).and_then(|v| v.as_bool()) == Some(true);
-            // The game shows an ability that needs enabling only once research, a skill
-            // or another campaign effect enables it.
-            if flag("is_hidden_in_ui") || flag("requires_effect_enabling") {
+            if flag("is_hidden_in_ui") {
                 continue;
             }
             let icon = field(ability, "icon_name");
@@ -543,6 +683,15 @@ impl Game {
                         icon: (!icon.is_empty())
                             .then(|| locate(&format!("ui/battle ui/ability_icons/{icon}")))
                             .flatten(),
+                        name: text(&format!("unit_abilities_onscreen_name_{key}")),
+                        kind_label: text(&format!(
+                            "unit_ability_types_onscreen_name_{}",
+                            field(ability, "type")
+                        )),
+                        description: text(&format!("unit_abilities_tooltip_text_{key}")),
+                        // The game shows an ability that needs enabling only once research,
+                        // a skill or another campaign effect enables it.
+                        locked: flag("requires_effect_enabling"),
                         kind,
                         colour: ability_colours
                             .get(field(ability, "ability_colour"))
@@ -626,12 +775,20 @@ impl Game {
                 .into_iter()
                 .flatten()
                 .map(|(attribute, icon)| {
+                    let (name, description) = titled(
+                        loc.get(&format!("unit_attributes_bullet_text_{attribute}"))
+                            .map_or("", String::as_str),
+                    );
                     (
                         AbilityKind::Attribute,
                         0,
                         attribute.clone(),
                         Ability {
                             icon: Some(icon.clone()),
+                            name: name.unwrap_or_default(),
+                            kind_label: String::new(),
+                            description,
+                            locked: false,
                             kind: AbilityKind::Attribute,
                             colour: None,
                         },
@@ -647,8 +804,14 @@ impl Game {
                 .flatten()
                 .filter_map(|(stat, icon, max)| {
                     let value = battle.stat(stat, land_unit)?;
+                    let (_, tooltip) = titled(
+                        loc.get(&format!("unit_stat_localisations_tooltip_text_{stat}"))
+                            .map_or("", String::as_str),
+                    );
                     Some(Stat {
                         name: stat.clone(),
+                        label: text(&format!("unit_stat_localisations_onscreen_name_{stat}")),
+                        tooltip,
                         icon: icon.clone(),
                         value,
                         max: layout
@@ -699,7 +862,11 @@ impl Game {
                     weight: field(&row, "weight").to_owned(),
                     bullets: unit_bullets
                         .into_iter()
-                        .map(|(_, text, positive)| Bullet { text, positive })
+                        .map(|(_, text, positive, tooltip)| Bullet {
+                            text,
+                            tooltip,
+                            positive,
+                        })
                         .collect(),
                     abilities: unit_abilities
                         .into_iter()
