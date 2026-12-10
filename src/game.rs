@@ -341,10 +341,16 @@ impl Game {
             .iter()
             .filter_map(|(subtype, ..)| {
                 let element = subtype.trim_start_matches("3k_general_");
-                let value = text
-                    .get(&format!("ui_unit_groupings_tooltip_3k_main_hero_{element}"))?
-                    .trim();
-                (!value.is_empty()).then(|| ((*subtype).to_owned(), value.to_owned()))
+                // The game names the strategist's grouping by role as well as element.
+                let value = [
+                    format!("ui_unit_groupings_tooltip_3k_main_hero_{element}"),
+                    format!("ui_unit_groupings_tooltip_3k_main_hero_strategist_{element}"),
+                ]
+                .iter()
+                .find_map(|key| text.get(key))?;
+                // Some lines have doubled spaces between sentences.
+                let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
+                (!value.is_empty()).then(|| ((*subtype).to_owned(), value))
             })
             .collect()
     }
