@@ -487,15 +487,23 @@ pub(super) fn item_details(
                     .child(body("Part of Sets:").text_color(rgb(PAPER)))
                     .children(item.sets.iter().map(|set| {
                         // As in the game, a set's name lights up only once the
-                        // character wears enough of it for a bonus.
+                        // character wears enough of it for a bonus, and the effects of
+                        // the bonuses reached follow it.
+                        let active = active_set_effects(set, worn);
                         let tone = if set_bonus_active(set, worn) {
                             SET_GREEN
                         } else {
                             MUTED
                         };
-                        body(set.title.to_uppercase())
-                            .font_weight(gpui::FontWeight::BOLD)
-                            .text_color(rgb(tone))
+                        col()
+                            .child(
+                                body(set.title.to_uppercase())
+                                    .font_weight(gpui::FontWeight::BOLD)
+                                    .text_color(rgb(tone)),
+                            )
+                            .children(active.into_iter().map(|effect| {
+                                body(effect.to_owned()).pl_3().text_color(rgb(SET_GREEN))
+                            }))
                     })),
             )
         })
@@ -518,6 +526,16 @@ fn set_bonus_active(set: &EquipmentSet, worn: &BTreeMap<String, String>) -> bool
     } else {
         set.bonuses.iter().any(|bonus| count >= bonus.pieces)
     }
+}
+
+/// The effects of every bonus of `set` that `worn` holds enough pieces for.
+fn active_set_effects<'a>(set: &'a EquipmentSet, worn: &BTreeMap<String, String>) -> Vec<&'a str> {
+    let count = (set.members.len() - set.missing_from_loadout(worn).len()) as u32;
+    set.bonuses
+        .iter()
+        .filter(|bonus| count >= bonus.pieces)
+        .flat_map(|bonus| bonus.effects.iter().map(String::as_str))
+        .collect()
 }
 
 /// The game's bright green for set names and stat bars.
@@ -742,13 +760,15 @@ mod tests {
             bonuses: vec![SetBonus {
                 effect_list: String::new(),
                 pieces: 2,
-                effects: Vec::new(),
+                effects: vec!["+10 Expertise".into()],
             }],
         };
         let mut worn = BTreeMap::from([("armour".to_owned(), "armour".to_owned())]);
         assert!(!set_bonus_active(&set, &worn));
+        assert!(active_set_effects(&set, &worn).is_empty());
         worn.insert("weapon".into(), "spear".into());
         assert!(set_bonus_active(&set, &worn));
+        assert_eq!(active_set_effects(&set, &worn), ["+10 Expertise"]);
     }
 
     #[test]
