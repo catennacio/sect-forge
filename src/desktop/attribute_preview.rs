@@ -276,7 +276,7 @@ impl Editor {
                                     .h(ui_length(22.))
                                     .px_2()
                                     .text_size(ui_length(11.))
-                                    .child("Edit")
+                                    .child("Info")
                                     .when(read_only, |button| button.invisible())
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.open_popup(super::Popup::Details, window, cx)
