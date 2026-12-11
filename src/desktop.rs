@@ -400,6 +400,9 @@ struct Editor {
     /// While a saved officer from the library is on the character screen, the editor works
     /// on a stand-in project holding just that officer; this keeps the real project.
     library_edit: Option<(uuid::Uuid, Config)>,
+    /// While a historical character from Copy a historical officer or Recruit historical
+    /// officers is on the character screen, read-only, the list to go back to.
+    historical_preview: Option<CourtView>,
     /// Origin and saved project while the player edits a prospective first founder.
     founder_draft: Option<(Page, Config)>,
     /// A Roster officer opened for editing with Edit. Its library edit stays out of the
@@ -719,6 +722,7 @@ impl Editor {
             character_baseline: None,
             character_snapshot: None,
             library_edit: None,
+            historical_preview: None,
             founder_draft: None,
             roster_edit: false,
             library_sort: None,
@@ -1234,6 +1238,7 @@ impl Editor {
     ) {
         // Opening a project ends any library edit; the stand-in is simply dropped.
         self.library_edit = None;
+        self.historical_preview = None;
         self.roster_edit = false;
         self.founder_draft = None;
         self.zoom = 1.;
@@ -2241,6 +2246,18 @@ impl Editor {
     }
 
     fn return_to_officers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A historical character goes back to the list it was opened from.
+        if let Some(view) = self.historical_preview {
+            self.end_library_edit(cx);
+            self.court_view = view;
+            self.officer_notice = None;
+            self.clear_search(window, cx);
+            self.restore_list_place(window, cx);
+            self.motion += 1;
+            self.refresh_galleries(cx);
+            cx.notify();
+            return;
+        }
         if self.library_edit.is_some() {
             self.end_library_edit(cx);
             if self.page == Page::Library {
@@ -2270,6 +2287,9 @@ impl Editor {
     /// Roster sheets open read-only until Edit is selected. A new founder being created or copied, not yet in the
     /// library, is the one exception; a founder chosen from the library stays read-only.
     fn character_read_only(&self) -> bool {
+        if self.previewing_historical() {
+            return true;
+        }
         self.page == Page::Officers
             && self.officer_editor.is_some()
             && !self.roster_edit
@@ -2279,6 +2299,38 @@ impl Editor {
                     .founder
                     .library_id
                     .is_none_or(|id| self.saved_officers.get(id).is_none()))
+    }
+
+    /// Whether a historical character is open on the character screen, to look at only.
+    fn previewing_historical(&self) -> bool {
+        self.historical_preview.is_some() && self.officer_editor.is_some()
+    }
+
+    /// Opens a historical character on the character screen, read-only. Like a library
+    /// officer, they stand in a copy of the project, so the project is left untouched; with
+    /// no library id they never reach the library.
+    fn preview_historical_officer(
+        &mut self,
+        mut officer: crate::config::Officer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let view = self.court_view;
+        // Going back returns to this spot in the list.
+        self.remember_list_place(cx);
+        if self.popup.is_some() {
+            self.close_popup(window, cx);
+        }
+        self.end_library_edit(cx);
+        officer.library_id = None;
+        let mut stand_in = self.config.clone();
+        stand_in.officers = vec![officer];
+        stand_in.relationships.clear();
+        stand_in.historical_officers.clear();
+        let project = std::mem::replace(&mut self.config, stand_in);
+        self.library_edit = Some((uuid::Uuid::nil(), project));
+        self.historical_preview = Some(view);
+        self.edit_officer(Seat::Court(0), window, cx);
     }
 
     /// Project saves always use confirmed characters.
@@ -2373,6 +2425,7 @@ impl Editor {
     /// Ends a library edit, putting the real project back.
     fn end_library_edit(&mut self, cx: &mut Context<Self>) {
         self.roster_edit = false;
+        self.historical_preview = None;
         let Some((_, project)) = self.library_edit.take() else {
             return;
         };
@@ -2405,6 +2458,8 @@ impl Editor {
                 control("back-to-officers", false)
                     .child(if self.founder_draft.is_some() {
                         "Cancel"
+                    } else if self.previewing_historical() {
+                        "← Historical characters"
                     } else if self.page == Page::Library {
                         "← Officer Library"
                     } else {
@@ -2426,7 +2481,9 @@ impl Editor {
                 )
             })
             .when(
-                self.character_read_only() && self.founder_draft.is_none(),
+                self.character_read_only()
+                    && self.founder_draft.is_none()
+                    && !self.previewing_historical(),
                 |row| {
                     row.child(
                         control("edit-roster-officer", false)
@@ -5357,6 +5414,9 @@ impl Editor {
                 }))
                 .child(match self.page {
                     Page::Identity => "Roster →",
+                    Page::Officers | Page::Library if self.previewing_historical() => {
+                        "Back to list"
+                    }
                     Page::Officers if self.founder_draft.is_some() => "Choose founder",
                     Page::Officers if self.court_view.founder_origin().is_some() => "Cancel",
                     Page::Officers if self.character_read_only() => "Back to roster",
@@ -5380,6 +5440,9 @@ impl Editor {
                 .on_click(cx.listener(
                     move |this, _, window, cx| match this.page {
                         Page::Identity => this.change_page(Page::Officers, window, cx),
+                        Page::Officers | Page::Library if this.previewing_historical() => {
+                            this.return_to_officers(window, cx)
+                        }
                         Page::Officers if this.founder_draft.is_some() => {
                             this.finish_founder_draft(true, Leave::Back, window, cx);
                         }

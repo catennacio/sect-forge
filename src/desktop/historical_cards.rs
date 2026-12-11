@@ -10,8 +10,8 @@ use gpui::prelude::*;
 use gpui_component::{Disableable as _, Sizable as _};
 
 use super::{
-    Button, Context, CourtView, Div, Editor, Gender, SharedString, Stateful, body, caption, col,
-    name_generator, officer_library::OfficerSort, panel, px, row_ui, ui_length,
+    Button, Context, CourtView, Div, Editor, GOLD, Gender, SharedString, Stateful, body, caption,
+    col, name_generator, officer_library::OfficerSort, panel, px, rgb, row_ui, ui_length,
 };
 use crate::{
     config::{MAX_OFFICERS, Officer, WarlordFamily},
@@ -167,6 +167,8 @@ impl Editor {
                             Some(officer) => {
                                 let mut shown = (*officer).clone();
                                 shown.title.clone_from(status);
+                                // Clicking the card opens the character, read-only.
+                                let preview = Rc::clone(&officer);
                                 self.roster_card(
                                     &format!("historical-{key}"),
                                     &shown,
@@ -175,6 +177,17 @@ impl Editor {
                                     self.historical_filters().at_lv10,
                                     cx,
                                 )
+                                .cursor_pointer()
+                                .hover(|card| card.border_color(rgb(GOLD)))
+                                .on_click(cx.listener(
+                                    move |s, _, window, cx| {
+                                        s.preview_historical_officer(
+                                            (*preview).clone(),
+                                            window,
+                                            cx,
+                                        );
+                                    },
+                                ))
                             }
                             // A character the campaign has no build for.
                             None => panel()
