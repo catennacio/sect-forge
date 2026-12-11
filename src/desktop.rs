@@ -417,11 +417,10 @@ struct Editor {
     /// reachable skill learned; each list sorts by what it shows.
     library_at_lv10: bool,
     court_at_lv10: bool,
-    /// Copy a historical officer's sort, class filter and level 10 view, as the Officer
-    /// Library's.
-    historical_sort: officer_library::OfficerSort,
-    historical_class: Option<&'static str>,
-    historical_at_lv10: bool,
+    /// Copy a historical officer's and Recruit historical officers' sort, class filter and
+    /// level 10 view, as the Officer Library's; each list keeps its own.
+    copy_filters: historical_cards::HistoricalFilters,
+    recruit_filters: historical_cards::HistoricalFilters,
     /// Copy a historical officer's cards near the visible area, and the builds they show,
     /// filled while rendering.
     historical_cards: lazy_cards::LazyCards,
@@ -727,9 +726,8 @@ impl Editor {
             court_sort: None,
             court_class: None,
             library_at_lv10: false,
-            historical_sort: None,
-            historical_class: None,
-            historical_at_lv10: false,
+            copy_filters: Default::default(),
+            recruit_filters: Default::default(),
             historical_cards: Default::default(),
             historical_cache: Default::default(),
             court_at_lv10: false,
@@ -956,7 +954,9 @@ impl Editor {
             }
         }
         // Historical builds use the campaign's own portraits.
-        if self.court_view.copies_historical() && !needed.contains(&None) {
+        if (self.court_view.copies_historical() || self.court_view == CourtView::Historical)
+            && !needed.contains(&None)
+        {
             needed.push(None);
         }
         // Only request library packs while browsing saved officers. Retain completed reads

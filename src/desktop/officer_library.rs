@@ -834,15 +834,6 @@ impl Editor {
         };
     }
 
-    /// Sets Copy a historical officer's class filter.
-    pub(super) fn set_historical_class(&mut self, class: Option<&'static str>) {
-        self.historical_class = if class.is_some() && self.historical_class == class {
-            None
-        } else {
-            class
-        };
-    }
-
     /// Sets the Roster court list's class filter.
     pub(super) fn set_court_class(&mut self, class: Option<&'static str>) {
         self.court_class = if class.is_some() && self.court_class == class {

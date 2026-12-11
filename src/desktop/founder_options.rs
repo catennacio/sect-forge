@@ -909,6 +909,7 @@ impl Editor {
                 }
             };
             let query = self.query(cx);
+            let filters = self.historical_filters();
             let mut entries = roster
                 .recruits
                 .iter()
@@ -922,10 +923,9 @@ impl Editor {
                         Some(builds) => builds.source(key, self.attribute_mode)?.to_owned(),
                         None => roster.recruit_status(key, self.config.adult_historical_recruits),
                     };
-                    if copying
-                        && self
-                            .historical_class
-                            .is_some_and(|class| candidate.subtype != class)
+                    if filters
+                        .class
+                        .is_some_and(|class| candidate.subtype != class)
                     {
                         return None;
                     }
@@ -934,112 +934,38 @@ impl Editor {
                 })
                 .collect::<Vec<_>>();
             entries.sort_by(|a, b| a.1.cmp(b.1).then(a.0.cmp(b.0)));
-            if copying {
-                entries = self.sort_historical(entries);
-            }
-            picker = picker.child(self.search_box()).when(copying, |picker| {
-                picker
-                    .child(self.class_filter(
-                        "historical",
-                        self.historical_class,
-                        Editor::set_historical_class,
-                        self.historical_at_lv10,
-                        |s| s.historical_at_lv10 = !s.historical_at_lv10,
-                        cx,
-                    ))
-                    .child(self.officer_sort_buttons(
-                        "historical",
-                        self.historical_sort,
-                        |s, sort| s.historical_sort = sort,
-                        cx,
-                    ))
-            });
-            // Copying lists every build as a card in one lazily rendered list.
-            if copying {
-                return picker
-                    .child(body(match entries.len() {
-                        1 => "1 historical character".to_owned(),
-                        count => format!("{count} historical characters"),
-                    }))
-                    .child(self.catalog_results(
-                        Catalog::Characters,
-                        self.historical_card_list(&entries, for_founder, cx),
-                    ))
-                    .into_any_element();
-            }
-            let page = self.catalog_page(Catalog::Characters, entries.len());
-            picker = picker
-                .child(self.pagination(Catalog::Characters, page, cx))
+            let entries = self.sort_historical(entries);
+            // Every character as a card in one lazily rendered list.
+            return picker
+                .child(self.search_box())
+                .child(self.class_filter(
+                    "historical",
+                    filters.class,
+                    Editor::set_historical_class,
+                    filters.at_lv10,
+                    |s| {
+                        let filters = s.historical_filters_mut();
+                        filters.at_lv10 = !filters.at_lv10;
+                    },
+                    cx,
+                ))
+                .child(self.officer_sort_buttons(
+                    "historical",
+                    filters.sort,
+                    |s, sort| s.historical_filters_mut().sort = sort,
+                    cx,
+                ))
+                .child(body(match entries.len() {
+                    1 => "1 historical character".to_owned(),
+                    count => format!("{count} historical characters"),
+                }))
                 .child(
                     self.catalog_results(
                         Catalog::Characters,
-                        col()
-                            .gap_1()
-                            .when(entries.is_empty(), |c| {
-                                c.child(body("No matching historical characters."))
-                            })
-                            .children(entries[page.range()].iter().map(
-                                |(key, name, class, status)| {
-                                    let key = (*key).clone();
-                                    let name = (*name).clone();
-                                    let selected =
-                                        !copying && self.config.historical_officers.contains(&key);
-                                    row_ui()
-                                        .gap_2()
-                                        .items_center()
-                                        .px_2()
-                                        .py_1()
-                                        .child(
-                                            col()
-                                                .flex_1()
-                                                .min_w_0()
-                                                .child(caption(name.clone()))
-                                                .child(body(format!("{class} · {status}"))),
-                                        )
-                                        .child(
-                                            Button::new(SharedString::from(format!(
-                                                "recruit-{key}"
-                                            )))
-                                            .outline()
-                                            .small()
-                                            .compact()
-                                            .label(if for_founder {
-                                                "Preview as founder"
-                                            } else if copying {
-                                                "Use as template"
-                                            } else if selected {
-                                                "Remove"
-                                            } else {
-                                                "Recruit"
-                                            })
-                                            .tooltip(key.clone())
-                                            .disabled(
-                                                !copying
-                                                    && !selected
-                                                    && self.config.officer_count() >= MAX_OFFICERS,
-                                            )
-                                            .on_click(cx.listener(move |s, _, window, cx| {
-                                                if copying {
-                                                    s.copy_historical_officer(
-                                                        &key, &name, window, cx,
-                                                    );
-                                                    return;
-                                                }
-                                                if selected {
-                                                    s.remove_historical_officer(&key);
-                                                } else if s.config.officer_count() < MAX_OFFICERS {
-                                                    s.config
-                                                        .historical_officers
-                                                        .insert(key.clone());
-                                                }
-                                                s.edited(cx);
-                                            })),
-                                        )
-                                },
-                            )),
+                        self.historical_card_list(&entries, cx),
                     ),
-                );
-            return picker.into_any_element();
+                )
+                .into_any_element();
         }
         let query = self.court_search.read(cx).value().trim().to_lowercase();
         let matches = |o: &Officer| {
@@ -1211,6 +1137,7 @@ impl Editor {
                             .on_click(cx.listener(|s, _, window, cx| {
                                 s.court_view = CourtView::Historical;
                                 s.officer_notice = None;
+                                s.refresh_galleries(cx);
                                 s.clear_search(window, cx);
                                 cx.notify();
                             })),
@@ -1239,13 +1166,14 @@ impl Editor {
         court.into_any_element()
     }
 
-    /// Orders Copy a historical officer's entries, already by name, by its sort. Attribute
+    /// Orders the historical picker's entries, already by name, by its sort. Attribute
     /// sorts rank each character's build in the chosen loadout.
     fn sort_historical<'a>(
         &self,
         mut entries: Vec<HistoricalEntry<'a>>,
     ) -> Vec<HistoricalEntry<'a>> {
-        let Some((key, ascending)) = self.historical_sort else {
+        let filters = self.historical_filters();
+        let Some((key, ascending)) = filters.sort else {
             return entries;
         };
         let stat = match key {
@@ -1261,7 +1189,7 @@ impl Editor {
         Self::sort_by_value(
             entries,
             |(key, name, ..)| {
-                let totals = self.historical_totals(key, name, self.historical_at_lv10)?;
+                let totals = self.historical_totals(key, name, filters.at_lv10)?;
                 Some(stat.map_or_else(|| totals.iter().sum(), |index| totals[index]))
             },
             ascending,
@@ -1312,7 +1240,7 @@ impl Editor {
         self.report_officer_action(result, cx);
     }
 
-    fn remove_historical_officer(&mut self, key: &str) {
+    pub(super) fn remove_historical_officer(&mut self, key: &str) {
         self.config.historical_officers.remove(key);
         let base = (self.config.trom_compat, self.config.expanded_compat);
         let only_available_as_summon = self
