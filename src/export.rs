@@ -136,14 +136,7 @@ pub fn build(game: &Game, config: Config, output: &Path, report: impl Fn(&str)) 
         starting_loadout(game, &config, campaign_packs, skill_catalog.as_ref())?;
     let founder_key = format!("{key}_leader");
     let opening_skills = if let Some(catalog) = &skill_catalog {
-        let budgets = if historical_builds.is_some() {
-            skill_trees::rank_budgets(&unlocks::Sources::new(
-                &game.pack,
-                campaign_packs.into_iter().flatten(),
-            ))?
-        } else {
-            BTreeMap::new()
-        };
+        let budgets = &catalog.rank_points;
         let mut trees = skill_trees::SkillTrees::default();
         trees.copy(
             catalog,
@@ -154,17 +147,22 @@ pub fn build(game: &Game, config: Config, output: &Path, report: impl Fn(&str)) 
         )?;
         for (index, officer) in config.officers.iter().enumerate() {
             let rank = officer.starting_rank.unwrap_or(1);
+            let budget = *budgets
+                .get(&rank)
+                .with_context(|| format!("The campaign awards no skill points at rank {rank}"))?;
+            // Spend every point the rank awards, unless the officer copies a historical
+            // opening build that starts with some left.
             let balances = officer
                 .skill_trees
                 .iter()
-                .filter_map(|(&mode, tree)| {
-                    let unspent = historical_builds.as_ref()?.original_balance(
-                        &officer.character,
-                        mode,
-                        rank,
-                        tree,
-                    )?;
-                    Some((mode, (*budgets.get(&rank)?, unspent)))
+                .map(|(&mode, tree)| {
+                    let unspent = historical_builds
+                        .as_ref()
+                        .and_then(|builds| {
+                            builds.original_balance(&officer.character, mode, rank, tree)
+                        })
+                        .unwrap_or(0);
+                    (mode, (budget, unspent))
                 })
                 .collect();
             trees.copy(

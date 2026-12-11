@@ -289,7 +289,7 @@ local function restore_opening_skills(character, plan)
         local purchase = plan.purchases[index]
         if not purchase then
             local log = ModLog or output
-            log("[SectForge] Historical skills restored for " .. template
+            log("[SectForge] Opening skills bought for " .. template
                 .. " with " .. plan.unspent .. " points left")
             return
         end

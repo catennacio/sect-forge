@@ -36,10 +36,7 @@ fn copy_installed_historical_officer_builds() -> Result<()> {
         let attributes = ceos.attributes()?;
         let skills = game.skill_trees(overlays.as_slice().as_flattened())?;
         let builds = ceos.historical_builds(&equipment, Some(&skills))?;
-        let budgets = super::skill_trees::rank_budgets(&unlocks::Sources::new(
-            &game.pack,
-            overlays.into_iter().flatten(),
-        ))?;
+        let budgets = skills.rank_points.clone();
         assert_eq!(budgets[&1], 0);
         assert_eq!(budgets[&rank], rank - 1);
         let mut config = Config {
@@ -163,19 +160,21 @@ fn copy_installed_historical_officer_builds() -> Result<()> {
                     assert!(starting <= intended);
                     deferred += intended - starting;
                 }
-                if let Some(balance) = expected_balance {
+                // Every officer spends the points their rank awards on their chosen nodes,
+                // keeping only a copied opening build's own balance.
+                let budget = i64::from(budgets[&officer.starting_rank.unwrap_or(1)]);
+                let balance = budget - deferred;
+                if let Some(expected) = expected_balance {
+                    assert_eq!(balance, expected, "{key} {mode:?}");
+                }
+                if deferred > 0 {
                     assert!(
                         rules.contains(&format!(
-                            "[\"{key}\"] = {{ [\"historical\"] = {{ unspent = {balance}"
+                            "[\"{}\"] = {{ unspent = {balance}",
+                            mode.key()
                         )),
                         "missing plan for {trom} {expanded} {key} {mode:?}"
                     );
-                    assert_eq!(
-                        deferred,
-                        i64::from(budgets[&officer.starting_rank.unwrap()] - balance)
-                    );
-                } else {
-                    assert_eq!(deferred, 0);
                 }
             }
         }

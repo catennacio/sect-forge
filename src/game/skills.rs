@@ -226,6 +226,8 @@ pub(crate) struct SkillCatalog {
     pub abilities: BTreeMap<String, Ability>,
     available_skills: [BTreeSet<String>; 2],
     defaults: BTreeMap<(String, &'static str), String>,
+    /// Skill points a general has received by each rank, 1 to 10.
+    pub rank_points: BTreeMap<u8, u8>,
 }
 
 fn available(row: &Row, mode: Mode) -> bool {
@@ -314,6 +316,11 @@ impl Game {
             .filter_map(|path| open_pack(path).ok())
             .collect();
         let labels = skill_labels(self, overlays, &mods)?;
+        // The player's mods may change how many skill points each rank awards.
+        let rank_points = rank_points(&Sources::new(
+            &self.pack,
+            overlays.iter().copied().chain(mods.iter()),
+        ))?;
         let mut historical = BTreeMap::new();
         for row in source.effective(MODES, &["character_generation_template", "game_mode"])? {
             if let Some(officer) = recruits.get(field(&row, "character_generation_template")) {
@@ -508,9 +515,64 @@ impl Game {
             abilities,
             available_skills,
             defaults,
+            rank_points,
         })
     }
 }
+
+/// The skill points a general has received on reaching each rank, 1 to 10, counted
+/// from the campaign's experience tiers with the player's own mods applied.
+fn rank_points(source: &Sources<'_>) -> Result<BTreeMap<u8, u8>> {
+    let rows = source.effective(
+        "character_experience_skill_tiers",
+        &[
+            "agent_key",
+            "skill_rank",
+            "optional_campaign_key",
+            "for_army",
+            "for_navy",
+        ],
+    )?;
+    let mut tiers = BTreeMap::new();
+    for row in &rows {
+        let agent = field(row, "agent_key");
+        let campaign = field(row, "optional_campaign_key");
+        if !matches!(agent, "" | "general")
+            || !matches!(campaign, "" | CAMPAIGN)
+            || row["for_army"].as_bool() != Some(false)
+            || row["for_navy"].as_bool() != Some(false)
+        {
+            continue;
+        }
+        let rank: u8 = row["skill_rank"].as_i64().unwrap_or(-1).try_into()?;
+        let points: u8 = row["skill_points"].as_i64().unwrap_or(-1).try_into()?;
+        let specificity = (!campaign.is_empty(), !agent.is_empty());
+        if tiers
+            .get(&rank)
+            .is_none_or(|(current, _)| specificity > *current)
+        {
+            tiers.insert(rank, (specificity, points));
+        }
+    }
+    let first = tiers
+        .keys()
+        .next()
+        .copied()
+        .context("Missing general skill ranks")?;
+    let mut budgets = BTreeMap::new();
+    let mut total = 0u8;
+    for rank in 1..=10 {
+        let Some((_, points)) = tiers.get(&(first + rank - 1)) else {
+            break;
+        };
+        total = total
+            .checked_add(*points)
+            .context("Invalid general skill point award")?;
+        budgets.insert(rank, total);
+    }
+    Ok(budgets)
+}
+
 
 impl Game {
     /// Readable effect lines, with icons, for every skill level.
@@ -1274,12 +1336,27 @@ impl SkillCatalog {
         mode: Mode,
         edited_node: Option<&str>,
     ) -> BTreeSet<&'a str> {
+        self.reachable_in_order(preset, project, mode, edited_node)
+            .into_iter()
+            .collect()
+    }
+
+    /// [`Self::reachable`], the starting nodes first and then each node in the order the
+    /// tree opens up, the nodes nearest the start first.
+    fn reachable_in_order<'a>(
+        &self,
+        preset: &'a Preset,
+        project: Option<&SkillTree>,
+        mode: Mode,
+        edited_node: Option<&str>,
+    ) -> Vec<&'a str> {
         let rules = preset.prerequisites(mode);
-        let mut learned: BTreeSet<_> = preset
+        let mut order: Vec<_> = preset
             .nodes(mode)
             .filter(|node| node.starting_points(project) > 0)
             .map(Node::key)
             .collect();
+        let mut learned: BTreeSet<_> = order.iter().copied().collect();
         loop {
             let next: Vec<_> = preset
                 .nodes(mode)
@@ -1295,9 +1372,10 @@ impl SkillCatalog {
                 .map(Node::key)
                 .collect();
             if next.is_empty() {
-                return learned;
+                return order;
             }
-            learned.extend(next);
+            learned.extend(next.iter().copied());
+            order.extend(next);
         }
     }
 
@@ -1322,26 +1400,37 @@ impl SkillCatalog {
         }
     }
 
-    /// Every skill a character can hold at the campaign's maximum rank: each node reachable
-    /// through the tree's links, its chosen skill at that skill's highest level.
+    /// The skills a character holds at the campaign's maximum rank: the starting nodes,
+    /// then the nodes the tree's links reach, nearest the start first, each at its
+    /// highest level, for as long as the preset's free points and every point the ranks
+    /// award last. A tree with more levels than that stops where the points run out.
     pub fn fully_learned<'a>(
         &'a self,
         preset: &'a Preset,
         project: Option<&'a SkillTree>,
         mode: Mode,
     ) -> Vec<(&'a Node, &'a str, i64)> {
-        let reachable = self.reachable(preset, project, mode, None);
-        preset
-            .nodes(mode)
-            .filter(|node| reachable.contains(node.key()))
-            .filter(|node| node.visible() || node.starting_points(project) > 0)
-            .map(|node| {
-                let skill = node.chosen(project);
-                let levels = self.skills.get(skill).map_or(0, |s| s.levels);
-                (node, skill, levels.max(node.starting_points(project)))
-            })
-            .filter(|(.., level)| *level > 0)
-            .collect()
+        let nodes: BTreeMap<_, _> = preset.nodes(mode).map(|node| (node.key(), node)).collect();
+        let free: i64 = nodes.values().map(|node| node.points()).sum();
+        let awarded = self.rank_points.get(&MAX_RANK).copied().unwrap_or_default();
+        let mut points = free.max(0) + i64::from(awarded);
+        let mut learned = Vec::new();
+        for key in self.reachable_in_order(preset, project, mode, None) {
+            let node = nodes[key];
+            if !node.visible() && node.starting_points(project) == 0 {
+                continue;
+            }
+            let skill = node.chosen(project);
+            let levels = self.skills.get(skill).map_or(0, |s| s.levels);
+            let starting = node.starting_points(project);
+            // Starting points are granted whatever the budget; the rest are bought.
+            let level = levels.max(starting).min(starting.max(points));
+            points -= level;
+            if level > 0 {
+                learned.push((node, skill, level));
+            }
+        }
+        learned
     }
 
     pub fn resolve(&self, project: &SkillTree, mode: Mode, starting_rank: u8) -> Result<&Preset> {
@@ -1489,7 +1578,32 @@ mod tests {
             effects: BTreeMap::new(),
             abilities: BTreeMap::new(),
             defaults: BTreeMap::new(),
+            rank_points: (1..=10).map(|rank| (rank, rank - 1)).collect(),
         }
+    }
+
+    #[test]
+    fn lv10_view_learns_only_what_the_ranks_pay_for() {
+        let mut catalog = fixture();
+        let preset = catalog.preset("preset", Mode::Historical).unwrap();
+        let learned = |catalog: &SkillCatalog| -> Vec<String> {
+            catalog
+                .fully_learned(preset, None, Mode::Historical)
+                .into_iter()
+                .map(|(node, ..)| node.key().to_owned())
+                .collect()
+        };
+        assert_eq!(learned(&catalog), ["starter", "backtrack"]);
+        catalog.rank_points.insert(MAX_RANK, 0);
+        let preset = catalog.preset("preset", Mode::Historical).unwrap();
+        assert_eq!(
+            catalog
+                .fully_learned(preset, None, Mode::Historical)
+                .into_iter()
+                .map(|(node, ..)| node.key())
+                .collect::<Vec<_>>(),
+            ["starter"]
+        );
     }
 
     #[test]
