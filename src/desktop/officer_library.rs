@@ -227,6 +227,27 @@ const SORT_KEYS: [(&str, SortKey); 7] = [
 const FILTER_BUTTON_WIDTH: f32 = 104.;
 const FILTER_CAPTION_WIDTH: f32 = 44.;
 
+/// The end of the Class and Sort rows, kept for the Lv10 view toggle on the Class row
+/// and left empty on the Sort row, so both rows leave their buttons the same room.
+const ROW_END_WIDTH: f32 = 64.;
+
+/// A Class or Sort row: its wrapping buttons, then the row's end, with `end` (the Lv10
+/// toggle) pushed to the right.
+fn filter_row(buttons: Div, end: Option<gpui::AnyElement>) -> Div {
+    row_ui()
+        .w_full()
+        .gap_2()
+        .items_start()
+        .child(buttons.flex_1().min_w_0())
+        .child(
+            row_ui()
+                .w(super::ui_length(ROW_END_WIDTH))
+                .flex_shrink_0()
+                .justify_end()
+                .children(end),
+        )
+}
+
 /// An officer list's sort, the key and whether ascending, or the list's own order.
 pub(super) type OfficerSort = Option<(SortKey, bool)>;
 
@@ -719,7 +740,7 @@ impl Editor {
     }
 
     /// Filter officers by class. Selecting the active class clears the filter. A Lv10 chip
-    /// at the end shows the list at rank 10; `toggle_lv10` switches it.
+    /// apart at the row's end shows the list at rank 10; `toggle_lv10` switches it.
     pub(super) fn class_filter(
         &self,
         scope: &str,
@@ -737,8 +758,7 @@ impl Editor {
             }),
             SortKey::Name | SortKey::Total => None,
         });
-        row_ui()
-            .w_full()
+        let buttons = row_ui()
             .gap_1()
             .items_center()
             .flex_wrap()
@@ -767,13 +787,14 @@ impl Editor {
                 .child(super::dot(class.3, 9.))
                 .child(gpui::div().truncate().child(class.1))
                 .on_click(cx.listener(move |s, _, _, cx| s.pick_class(set, Some(class.0), cx)))
-            }))
-            .child(
-                // Pushed to the row's far end.
+            }));
+        // Not a filter: the view toggle sits apart, at the row's far end.
+        filter_row(
+            buttons,
+            Some(
                 control(format!("{scope}-at-lv10"), at_lv10)
                     .h(super::ui_length(24.))
                     .px_2()
-                    .ml_auto()
                     .rounded_full()
                     .child("Lv10")
                     .tooltip(|window, cx| {
@@ -786,8 +807,10 @@ impl Editor {
                         toggle_lv10(s);
                         s.set_results_page(0);
                         cx.notify();
-                    })),
-            )
+                    }))
+                    .into_any_element(),
+            ),
+        )
     }
 
     /// Picks a list's class, or every class when the active one is clicked again.
@@ -805,6 +828,15 @@ impl Editor {
     /// Sets the Officer Library's class filter.
     pub(super) fn set_library_class(&mut self, class: Option<&'static str>) {
         self.library_class = if class.is_some() && self.library_class == class {
+            None
+        } else {
+            class
+        };
+    }
+
+    /// Sets Copy a historical officer's class filter.
+    pub(super) fn set_historical_class(&mut self, class: Option<&'static str>) {
+        self.historical_class = if class.is_some() && self.historical_class == class {
             None
         } else {
             class
@@ -830,7 +862,7 @@ impl Editor {
         set: fn(&mut Editor, OfficerSort),
         cx: &mut Context<Self>,
     ) -> Div {
-        row_ui()
+        let buttons = row_ui()
             .gap_1()
             .items_center()
             .flex_wrap()
@@ -881,7 +913,9 @@ impl Editor {
                         s.set_results_page(0);
                         cx.notify();
                     }))
-            }))
+            }));
+        // The same empty end as the Class row's Lv10, so the two rows line up.
+        filter_row(buttons, None)
     }
 
     /// Orders an officer list by `sort` (an attribute or the total, and direction), as the
@@ -909,23 +943,43 @@ impl Editor {
             SortKey::Total => None,
             SortKey::Stat(attribute) => Some(attribute),
         };
-        let value = |officer: &Officer| {
-            self.officer_attributes(officer, false, at_lv10)
-                .ok()
-                .map(|preview| match stat {
-                    Some(attribute) => {
-                        let index = Attribute::ALL
-                            .iter()
-                            .position(|a| *a == attribute)
-                            .unwrap_or(0);
-                        preview.total[index]
-                    }
-                    None => preview.total.iter().sum(),
-                })
-        };
+        Self::sort_by_value(
+            entries,
+            |entry| self.stat_value(officer(entry), stat, at_lv10),
+            ascending,
+        )
+    }
+
+    /// `officer`'s total in `stat`, or the sum of their attributes when `stat` is `None`.
+    pub(super) fn stat_value(
+        &self,
+        officer: &Officer,
+        stat: Option<Attribute>,
+        at_lv10: bool,
+    ) -> Option<f64> {
+        self.officer_attributes(officer, false, at_lv10)
+            .ok()
+            .map(|preview| match stat {
+                Some(attribute) => {
+                    let index = Attribute::ALL
+                        .iter()
+                        .position(|a| *a == attribute)
+                        .unwrap_or(0);
+                    preview.total[index]
+                }
+                None => preview.total.iter().sum(),
+            })
+    }
+
+    /// Orders entries by a value; equal values keep their order, entries without one go last.
+    pub(super) fn sort_by_value<T>(
+        entries: Vec<T>,
+        value: impl Fn(&T) -> Option<f64>,
+        ascending: bool,
+    ) -> Vec<T> {
         let mut keyed: Vec<_> = entries
             .into_iter()
-            .map(|entry| (value(officer(&entry)), entry))
+            .map(|entry| (value(&entry), entry))
             .collect();
         keyed.sort_by(|(a, _), (b, _)| match (a, b) {
             (Some(a), Some(b)) if ascending => a.total_cmp(b),
@@ -1000,6 +1054,7 @@ impl Editor {
                             .on_click(cx.listener(|s, _, window, cx| {
                                 s.court_view = CourtView::HistoricalTemplate;
                                 s.officer_notice = None;
+                                s.refresh_galleries(cx);
                                 s.clear_search(window, cx);
                                 cx.notify();
                             })),

@@ -63,6 +63,7 @@ impl Editor {
                         s.change_page(Page::Officers, window, cx);
                         s.court_view = CourtView::CopyFounder(origin);
                         s.officer_notice = None;
+                        s.refresh_galleries(cx);
                         s.clear_search(window, cx);
                         cx.notify();
                     })),

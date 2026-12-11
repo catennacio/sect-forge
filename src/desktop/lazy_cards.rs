@@ -38,6 +38,11 @@ impl LazyCards {
         self.window.contains(&index)
     }
 
+    /// The height `key`'s card measured when it last rendered in full.
+    pub fn height(&self, key: &str) -> Option<f32> {
+        self.heights.get(key).copied()
+    }
+
     /// An `on_children_prepainted` callback that follows which cards are near the visible
     /// area and records the heights of cards that rendered in full. `keys` lists the
     /// cards in child order; `cards` picks this list's state out of the editor.

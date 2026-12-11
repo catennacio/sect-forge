@@ -1,6 +1,8 @@
 use super::CourtView;
 use super::catalog::filter_menu;
+use super::historical_cards::HistoricalEntry;
 use super::officer_card::CardOpens;
+use super::officer_library::SortKey;
 use super::ui_length;
 use super::{
     Attribute, Button, CINNABAR, CLASSES, Career, Catalog, CharacterTab, Context, Div, Editor,
@@ -920,14 +922,53 @@ impl Editor {
                         Some(builds) => builds.source(key, self.attribute_mode)?.to_owned(),
                         None => roster.recruit_status(key, self.config.adult_historical_recruits),
                     };
+                    if copying
+                        && self
+                            .historical_class
+                            .is_some_and(|class| candidate.subtype != class)
+                    {
+                        return None;
+                    }
                     super::matches_text(&query, &[&candidate.name, key, &status, class])
                         .then_some((key, &candidate.name, class, status))
                 })
                 .collect::<Vec<_>>();
             entries.sort_by(|a, b| a.1.cmp(b.1).then(a.0.cmp(b.0)));
+            if copying {
+                entries = self.sort_historical(entries);
+            }
+            picker = picker.child(self.search_box()).when(copying, |picker| {
+                picker
+                    .child(self.class_filter(
+                        "historical",
+                        self.historical_class,
+                        Editor::set_historical_class,
+                        self.historical_at_lv10,
+                        |s| s.historical_at_lv10 = !s.historical_at_lv10,
+                        cx,
+                    ))
+                    .child(self.officer_sort_buttons(
+                        "historical",
+                        self.historical_sort,
+                        |s, sort| s.historical_sort = sort,
+                        cx,
+                    ))
+            });
+            // Copying lists every build as a card in one lazily rendered list.
+            if copying {
+                return picker
+                    .child(body(match entries.len() {
+                        1 => "1 historical character".to_owned(),
+                        count => format!("{count} historical characters"),
+                    }))
+                    .child(self.catalog_results(
+                        Catalog::Characters,
+                        self.historical_card_list(&entries, for_founder, cx),
+                    ))
+                    .into_any_element();
+            }
             let page = self.catalog_page(Catalog::Characters, entries.len());
             picker = picker
-                .child(self.search_box())
                 .child(self.pagination(Catalog::Characters, page, cx))
                 .child(
                     self.catalog_results(
@@ -1198,7 +1239,36 @@ impl Editor {
         court.into_any_element()
     }
 
-    fn copy_historical_officer(
+    /// Orders Copy a historical officer's entries, already by name, by its sort. Attribute
+    /// sorts rank each character's build in the chosen loadout.
+    fn sort_historical<'a>(
+        &self,
+        mut entries: Vec<HistoricalEntry<'a>>,
+    ) -> Vec<HistoricalEntry<'a>> {
+        let Some((key, ascending)) = self.historical_sort else {
+            return entries;
+        };
+        let stat = match key {
+            SortKey::Name => {
+                if !ascending {
+                    entries.reverse();
+                }
+                return entries;
+            }
+            SortKey::Total => None,
+            SortKey::Stat(attribute) => Attribute::ALL.iter().position(|a| *a == attribute),
+        };
+        Self::sort_by_value(
+            entries,
+            |(key, name, ..)| {
+                let totals = self.historical_totals(key, name, self.historical_at_lv10)?;
+                Some(stat.map_or_else(|| totals.iter().sum(), |index| totals[index]))
+            },
+            ascending,
+        )
+    }
+
+    pub(super) fn copy_historical_officer(
         &mut self,
         key: &str,
         name: &str,
@@ -1218,17 +1288,7 @@ impl Editor {
                 catalog.traits.as_ref().map_err(error)?,
                 self.config.character_family(),
             )?;
-            let (family, given) = name.split_once(' ').unwrap_or((name, ""));
-            officer.surname = name_generator::family_name(family).into();
-            officer.forename = name_generator::given_name(
-                if officer.female {
-                    Gender::Female
-                } else {
-                    Gender::Male
-                },
-                given,
-            )
-            .into();
+            super::historical_cards::rename_copy(&mut officer, name);
             officer.validate()?;
             let mut message = format!("{} · Based on {name}.", officer.name());
             if !omitted.is_empty() {

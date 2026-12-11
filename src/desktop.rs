@@ -47,6 +47,7 @@ mod folders;
 mod founder_options;
 mod founder_seat;
 mod game_font;
+mod historical_cards;
 mod hover_card;
 mod lazy_cards;
 mod map_portraits;
@@ -416,6 +417,15 @@ struct Editor {
     /// reachable skill learned; each list sorts by what it shows.
     library_at_lv10: bool,
     court_at_lv10: bool,
+    /// Copy a historical officer's sort, class filter and level 10 view, as the Officer
+    /// Library's.
+    historical_sort: officer_library::OfficerSort,
+    historical_class: Option<&'static str>,
+    historical_at_lv10: bool,
+    /// Copy a historical officer's cards near the visible area, and the builds they show,
+    /// filled while rendering.
+    historical_cards: lazy_cards::LazyCards,
+    historical_cache: std::cell::RefCell<historical_cards::HistoricalCache>,
     workshop_scroll: ScrollHandle,
     scale_factor: f32,
     app_icon: Option<Arc<RenderImage>>,
@@ -717,6 +727,11 @@ impl Editor {
             court_sort: None,
             court_class: None,
             library_at_lv10: false,
+            historical_sort: None,
+            historical_class: None,
+            historical_at_lv10: false,
+            historical_cards: Default::default(),
+            historical_cache: Default::default(),
             court_at_lv10: false,
             popup_drag: None,
             workshop_scroll: ScrollHandle::new(),
@@ -939,6 +954,10 @@ impl Editor {
             if !needed.contains(&officer.portrait_pack) {
                 needed.push(officer.portrait_pack.clone());
             }
+        }
+        // Historical builds use the campaign's own portraits.
+        if self.court_view.copies_historical() && !needed.contains(&None) {
+            needed.push(None);
         }
         // Only request library packs while browsing saved officers. Retain completed reads
         // until their last reference disappears or the campaign changes.
@@ -4033,6 +4052,7 @@ impl Editor {
         self.equipment_cards.reset();
         self.trait_cards.reset();
         self.skill_cards.reset();
+        self.historical_cards.reset();
         self.results_page = index;
         self.results_scroll.set_offset(point(px(0.), px(0.)));
         self.career_scroll.set_offset(point(px(0.), px(0.)));
