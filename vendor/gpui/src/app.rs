@@ -2321,6 +2321,10 @@ pub struct AnyTooltip {
     /// The absolute position of the mouse when the tooltip was deployed.
     pub mouse_position: Point<Pixels>,
 
+    /// Sect Forge: when set, the tooltip sits beside these bounds (the hovered element's)
+    /// instead of at the mouse, so it doesn't cover controls inside the element.
+    pub anchor: Option<Bounds<Pixels>>,
+
     /// Given the bounds of the tooltip, checks whether the tooltip should still be visible and
     /// updates its state accordingly. This is needed atop the hovered element's mouse move handler
     /// to handle the case where the element is not painted (e.g. via use of `visible_on_hover`).

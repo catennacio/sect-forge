@@ -663,28 +663,23 @@ impl Editor {
             .when_some(preview.as_ref().ok(), |row, stats| {
                 // Hovering the total lists where its points come from, as the rows do.
                 let total = stats.total.iter().sum::<f64>();
-                let mut lines: Vec<(String, String)> = Vec::new();
-                let mut added = 0.;
-                for (source, values) in stats.sources() {
-                    let amount = values.iter().sum::<f64>();
-                    added += amount;
-                    if source == "Base" {
-                        lines.push((source.to_owned(), amount.to_string()));
-                    } else if amount != 0. {
-                        lines.push((source.to_owned(), format!("{amount:+}")));
-                    }
-                }
-                // Each attribute is held within the game's limits.
-                if total != added {
-                    lines.push(("Capped".to_owned(), format!("{:+}", total - added)));
-                }
-                let card =
-                    super::hover_card::Breakdown::new("Total".to_owned(), lines, total.to_string());
+                let tooltip = if editable {
+                    // The sheet's values change under the open card; it follows them.
+                    super::hover_card::LiveBreakdown::new(cx.weak_entity(), |editor| {
+                        editor
+                            .current_attributes()
+                            .ok()
+                            .map(|stats| Self::total_card(&stats))
+                    })
+                    .builder()
+                } else {
+                    Self::total_card(stats).builder()
+                };
                 row.child(
                     div()
                         .id(SharedString::from(format!("{scope}-attribute-total")))
                         .child(caption(format!("Total {total}")).text_color(rgb(GOLD)))
-                        .tooltip(card.builder()),
+                        .tooltip(tooltip),
                 )
             })
             .when(editable, |row| row.child(modes));
@@ -715,59 +710,23 @@ impl Editor {
         } else {
             defaults
         };
-        // What each attribute does depends on the campaign's mods.
-        let campaign = super::campaign_setup::Campaign::of(&self.config).label();
-        let effects = self
-            .character_catalog()
-            .ok()
-            .and_then(|c| c.attribute_effects.as_ref().ok());
         let rows = ORDER.map(|i| {
             let attribute = Attribute::ALL[i];
             let points = stats.map(|s| s.total[i]);
             let value = points.unwrap_or_default();
             let label = words(attribute.db_key("romance")).to_uppercase();
             let card = stats.map(|stats| {
-                let lines = stats
-                    .sources()
-                    .iter()
-                    .filter(|(source, values)| *source == "Base" || values[i] != 0.)
-                    .map(|(source, values)| {
-                        let amount = values[i];
-                        let text = if *source == "Base" {
-                            amount.to_string()
-                        } else {
-                            format!("{amount:+}")
-                        };
-                        ((*source).to_owned(), text)
+                if editable {
+                    // The steppers change the value under the open card; it follows them.
+                    super::hover_card::LiveBreakdown::new(cx.weak_entity(), move |editor| {
+                        editor
+                            .current_attributes()
+                            .ok()
+                            .map(|stats| editor.attribute_card(&stats, i))
                     })
-                    .collect();
-                let card = super::hover_card::Breakdown::new(
-                    words(attribute.db_key("romance")),
-                    lines,
-                    value.to_string(),
-                );
-                match &effects {
-                    Some(effects) => card.effects(super::hover_card::CampaignEffects {
-                        heading: format!("IN {}", campaign.to_uppercase()),
-                        rows: effects
-                            .at(attribute, self.attribute_mode, value)
-                            .into_iter()
-                            .map(|effect| super::hover_card::AttributeEffectRow {
-                                icon: effect
-                                    .line
-                                    .icon
-                                    .as_ref()
-                                    .and_then(|(source, path)| self.catalog_art(*source, path)),
-                                label: effect.line.label,
-                                scope: effect.line.scope,
-                                good: effect.good,
-                            })
-                            .collect(),
-                        description: effects
-                            .description(attribute, self.attribute_mode)
-                            .map(str::to_owned),
-                    }),
-                    None => card,
+                    .builder()
+                } else {
+                    self.attribute_card(stats, i).builder()
                 }
             });
             // A thin bar shows up to 100. Points above 100 draw as a thicker bar on top,
@@ -867,7 +826,14 @@ impl Editor {
                             })
                         }),
                 )
-                .when_some(card, |row, card| row.tooltip(card.builder()))
+                // Clicking the row's steppers keeps its card open, so it shows the new value.
+                .when_some(card, |row, card| {
+                    if editable {
+                        row.tooltip_kept_on_click(card)
+                    } else {
+                        row.tooltip(card)
+                    }
+                })
                 // The view-only sheet has no steppers, so its bars run the full width. The column of
                 // label, bar and class default is taller than a stepper, so the row keeps its
                 // height either way.
@@ -884,6 +850,81 @@ impl Editor {
                 })
         });
         block.children(rows)
+    }
+
+    /// Where an attribute block's total comes from, source by source.
+    fn total_card(stats: &StartingAttributes) -> super::hover_card::Breakdown {
+        let total = stats.total.iter().sum::<f64>();
+        let mut lines: Vec<(String, String)> = Vec::new();
+        let mut added = 0.;
+        for (source, values) in stats.sources() {
+            let amount = values.iter().sum::<f64>();
+            added += amount;
+            if source == "Base" {
+                lines.push((source.to_owned(), amount.to_string()));
+            } else if amount != 0. {
+                lines.push((source.to_owned(), format!("{amount:+}")));
+            }
+        }
+        // Each attribute is held within the game's limits.
+        if total != added {
+            lines.push(("Capped".to_owned(), format!("{:+}", total - added)));
+        }
+        super::hover_card::Breakdown::new("Total".to_owned(), lines, total.to_string())
+    }
+
+    /// Where attribute `i`'s points come from, and what they do in the campaign.
+    fn attribute_card(&self, stats: &StartingAttributes, i: usize) -> super::hover_card::Breakdown {
+        let attribute = Attribute::ALL[i];
+        let value = stats.total[i];
+        // What each attribute does depends on the campaign's mods.
+        let campaign = super::campaign_setup::Campaign::of(&self.config).label();
+        let effects = self
+            .character_catalog()
+            .ok()
+            .and_then(|c| c.attribute_effects.as_ref().ok());
+        let lines = stats
+            .sources()
+            .iter()
+            .filter(|(source, values)| *source == "Base" || values[i] != 0.)
+            .map(|(source, values)| {
+                let amount = values[i];
+                let text = if *source == "Base" {
+                    amount.to_string()
+                } else {
+                    format!("{amount:+}")
+                };
+                ((*source).to_owned(), text)
+            })
+            .collect();
+        let card = super::hover_card::Breakdown::new(
+            words(attribute.db_key("romance")),
+            lines,
+            value.to_string(),
+        );
+        match &effects {
+            Some(effects) => card.effects(super::hover_card::CampaignEffects {
+                heading: format!("IN {}", campaign.to_uppercase()),
+                rows: effects
+                    .at(attribute, self.attribute_mode, value)
+                    .into_iter()
+                    .map(|effect| super::hover_card::AttributeEffectRow {
+                        icon: effect
+                            .line
+                            .icon
+                            .as_ref()
+                            .and_then(|(source, path)| self.catalog_art(*source, path)),
+                        label: effect.line.label,
+                        scope: effect.line.scope,
+                        good: effect.good,
+                    })
+                    .collect(),
+                description: effects
+                    .description(attribute, self.attribute_mode)
+                    .map(str::to_owned),
+            }),
+            None => card,
+        }
     }
 
     fn base_stepper(&self, i: usize, current: Option<i64>, cx: &mut Context<Self>) -> Div {

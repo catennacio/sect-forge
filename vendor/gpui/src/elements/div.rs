@@ -547,6 +547,7 @@ impl Interactivity {
         self.tooltip_builder = Some(TooltipBuilder {
             build: Rc::new(build_tooltip),
             hoverable: false,
+            kept_on_click: false,
         });
     }
 
@@ -566,6 +567,27 @@ impl Interactivity {
         self.tooltip_builder = Some(TooltipBuilder {
             build: Rc::new(build_tooltip),
             hoverable: true,
+            kept_on_click: false,
+        });
+    }
+
+    /// Sect Forge: like [`Interactivity::tooltip`], but a click inside the element leaves the
+    /// tooltip open, for elements whose controls change what the tooltip shows. The fluent API
+    /// equivalent is [`StatefulInteractiveElement::tooltip_kept_on_click`].
+    pub fn tooltip_kept_on_click(
+        &mut self,
+        build_tooltip: impl Fn(&mut Window, &mut App) -> AnyView + 'static,
+    ) where
+        Self: Sized,
+    {
+        debug_assert!(
+            self.tooltip_builder.is_none(),
+            "calling tooltip more than once on the same element is not supported"
+        );
+        self.tooltip_builder = Some(TooltipBuilder {
+            build: Rc::new(build_tooltip),
+            hoverable: false,
+            kept_on_click: true,
         });
     }
 
@@ -1180,6 +1202,20 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         self.interactivity().hoverable_tooltip(build_tooltip);
         self
     }
+
+    /// Sect Forge: like [`StatefulInteractiveElement::tooltip`], but a click inside the element
+    /// leaves the tooltip open. The fluent API equivalent to
+    /// [`Interactivity::tooltip_kept_on_click`]
+    fn tooltip_kept_on_click(
+        mut self,
+        build_tooltip: impl Fn(&mut Window, &mut App) -> AnyView + 'static,
+    ) -> Self
+    where
+        Self: Sized,
+    {
+        self.interactivity().tooltip_kept_on_click(build_tooltip);
+        self
+    }
 }
 
 pub(crate) type MouseDownListener =
@@ -1205,6 +1241,8 @@ type CanDropPredicate = Box<dyn Fn(&dyn Any, &mut Window, &mut App) -> bool + 's
 pub(crate) struct TooltipBuilder {
     build: Rc<dyn Fn(&mut Window, &mut App) -> AnyView + 'static>,
     hoverable: bool,
+    // Sect Forge: whether a click inside the element leaves the tooltip open.
+    kept_on_click: bool,
 }
 
 pub(crate) type KeyDownListener =
@@ -2288,6 +2326,7 @@ impl Interactivity {
                     .clone();
 
                 let tooltip_is_hoverable = tooltip_builder.hoverable;
+                let kept_on_click = tooltip_builder.kept_on_click;
                 let build_tooltip = Rc::new(move |window: &mut Window, cx: &mut App| {
                     Some(((tooltip_builder.build)(window, cx), tooltip_is_hoverable))
                 });
@@ -2310,8 +2349,10 @@ impl Interactivity {
                     &active_tooltip,
                     self.tooltip_id,
                     build_tooltip,
-                    check_is_hovered,
+                    check_is_hovered.clone(),
                     check_is_hovered_during_prepaint,
+                    kept_on_click.then_some(check_is_hovered),
+                    kept_on_click.then_some(hitbox.bounds),
                     window,
                 );
             }
@@ -2654,6 +2695,11 @@ pub(crate) fn register_tooltip_mouse_handlers(
     build_tooltip: Rc<dyn Fn(&mut Window, &mut App) -> Option<(AnyView, bool)>>,
     check_is_hovered: Rc<dyn Fn(&Window) -> bool>,
     check_is_hovered_during_prepaint: Rc<dyn Fn(&Window) -> bool>,
+    // Sect Forge: when set, a mouse-down while this reports the element hovered keeps the
+    // tooltip open.
+    kept_on_click_while: Option<Rc<dyn Fn(&Window) -> bool>>,
+    // Sect Forge: bounds to place the tooltip beside, rather than at the mouse.
+    anchor: Option<Bounds<Pixels>>,
     window: &mut Window,
 ) {
     window.on_mouse_event({
@@ -2666,6 +2712,7 @@ pub(crate) fn register_tooltip_mouse_handlers(
                 &build_tooltip,
                 &check_is_hovered,
                 &check_is_hovered_during_prepaint,
+                anchor,
                 phase,
                 window,
                 cx,
@@ -2676,6 +2723,12 @@ pub(crate) fn register_tooltip_mouse_handlers(
     window.on_mouse_event({
         let active_tooltip = active_tooltip.clone();
         move |_: &MouseDownEvent, _phase, window: &mut Window, _cx| {
+            if kept_on_click_while
+                .as_ref()
+                .is_some_and(|is_hovered| is_hovered(window))
+            {
+                return;
+            }
             if !tooltip_id.is_some_and(|tooltip_id| tooltip_id.is_hovered(window)) {
                 clear_active_tooltip_if_not_hoverable(&active_tooltip, window);
             }
@@ -2708,6 +2761,7 @@ fn handle_tooltip_mouse_move(
     build_tooltip: &Rc<dyn Fn(&mut Window, &mut App) -> Option<(AnyView, bool)>>,
     check_is_hovered: &Rc<dyn Fn(&Window) -> bool>,
     check_is_hovered_during_prepaint: &Rc<dyn Fn(&Window) -> bool>,
+    anchor: Option<Bounds<Pixels>>,
     phase: DispatchPhase,
     window: &mut Window,
     cx: &mut App,
@@ -2778,6 +2832,7 @@ fn handle_tooltip_mouse_move(
                                     tooltip: AnyTooltip {
                                         view,
                                         mouse_position: window.mouse_position(),
+                                        anchor,
                                         check_visible_and_update: Rc::new(
                                             move |tooltip_bounds, window, cx| {
                                                 handle_tooltip_check_visible_and_update(

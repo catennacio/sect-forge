@@ -2108,7 +2108,29 @@ impl Window {
                 size: self.viewport_size(),
             };
 
-            if tooltip_bounds.right() > window_bounds.right() {
+            // Sect Forge: an anchored tooltip sits beside its element, to the right if it
+            // fits there, else to the left, with its top level with the element's and kept
+            // inside the window. Without room either side, it falls back to the mouse.
+            let anchored = tooltip_request.tooltip.anchor.and_then(|anchor| {
+                let gap = px(8.);
+                let right = anchor.right() + gap;
+                let left = anchor.left() - gap - tooltip_size.width;
+                let x = if right + tooltip_size.width <= window_bounds.right() {
+                    right
+                } else if left >= Pixels::ZERO {
+                    left
+                } else {
+                    return None;
+                };
+                let y = cmp::max(
+                    Pixels::ZERO,
+                    cmp::min(anchor.top(), window_bounds.bottom() - tooltip_size.height),
+                );
+                Some(point(x, y))
+            });
+            if let Some(origin) = anchored {
+                tooltip_bounds.origin = origin;
+            } else if tooltip_bounds.right() > window_bounds.right() {
                 let new_x = mouse_position.x - tooltip_bounds.size.width - px(1.);
                 if new_x >= Pixels::ZERO {
                     tooltip_bounds.origin.x = new_x;
@@ -2120,7 +2142,7 @@ impl Window {
                 }
             }
 
-            if tooltip_bounds.bottom() > window_bounds.bottom() {
+            if anchored.is_none() && tooltip_bounds.bottom() > window_bounds.bottom() {
                 let new_y = mouse_position.y - tooltip_bounds.size.height - px(1.);
                 if new_y >= Pixels::ZERO {
                     tooltip_bounds.origin.y = new_y;

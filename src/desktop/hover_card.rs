@@ -367,13 +367,69 @@ impl Breakdown {
         self
     }
 
-    pub(super) fn builder(self) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
-        move |_, cx| cx.new(|_| self.clone()).into()
+    pub(super) fn builder(self) -> TooltipBuilder {
+        Box::new(move |_, cx| cx.new(|_| self.clone()).into())
+    }
+}
+
+/// A tooltip builder whose concrete closure type is hidden, so different cards can share
+/// one `tooltip` call.
+pub(super) type TooltipBuilder = Box<dyn Fn(&mut Window, &mut gpui::App) -> gpui::AnyView>;
+
+/// Builds a card from the editor's current state, or nothing when it has none.
+type CardFromEditor = dyn Fn(&Editor) -> Option<Breakdown>;
+
+/// A `Breakdown` rebuilt from the editor each time it draws, so an open card follows
+/// edits made while it shows, such as an attribute's steppers.
+pub(super) struct LiveBreakdown {
+    editor: WeakEntity<Editor>,
+    card: std::rc::Rc<CardFromEditor>,
+}
+
+impl LiveBreakdown {
+    pub(super) fn new(
+        editor: WeakEntity<Editor>,
+        card: impl Fn(&Editor) -> Option<Breakdown> + 'static,
+    ) -> Self {
+        Self {
+            editor,
+            card: std::rc::Rc::new(card),
+        }
+    }
+
+    pub(super) fn builder(self) -> TooltipBuilder {
+        Box::new(move |_, cx| {
+            let (editor, card) = (self.editor.clone(), self.card.clone());
+            cx.new(|cx| {
+                // Redraw when the editor changes, even if nothing else on screen does.
+                if let Some(entity) = editor.upgrade() {
+                    cx.observe(&entity, |_, _, cx| cx.notify()).detach();
+                }
+                Self { editor, card }
+            })
+            .into()
+        })
+    }
+}
+
+impl Render for LiveBreakdown {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let card = self
+            .editor
+            .upgrade()
+            .and_then(|editor| (self.card)(editor.read(cx)));
+        card.map_or_else(frame, |card| card.view())
     }
 }
 
 impl Render for Breakdown {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.view()
+    }
+}
+
+impl Breakdown {
+    fn view(&self) -> Div {
         let line = |label: String, value: String| {
             row_ui()
                 .w_full()
