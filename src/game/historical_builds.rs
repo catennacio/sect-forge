@@ -225,6 +225,40 @@ fn personal_item<'a>(key: &'a str, equipment: &EquipmentCatalog) -> &'a str {
 }
 
 impl HistoricalBuilds {
+    /// For each unique item, the one character who starts the campaign with it, by name.
+    /// Items several characters start with belong to none of them.
+    pub(crate) fn unique_starters(
+        &self,
+        equipment: &EquipmentCatalog,
+        names: &BTreeMap<String, String>,
+    ) -> BTreeMap<String, String> {
+        let mut starters = BTreeMap::<&str, std::collections::BTreeSet<&str>>::new();
+        for (template, builds) in &self.0 {
+            let Some(name) = names.get(template) else {
+                continue;
+            };
+            for build in builds.iter().flatten() {
+                for key in build.ceos.gear.values() {
+                    if equipment
+                        .get(key)
+                        .is_some_and(|item| item.rarity == "unique")
+                    {
+                        starters.entry(key).or_default().insert(name);
+                    }
+                }
+            }
+        }
+        starters
+            .into_iter()
+            .filter_map(|(key, names)| {
+                let [name] = names.into_iter().collect::<Vec<_>>()[..] else {
+                    return None;
+                };
+                Some((key.to_owned(), name.to_owned()))
+            })
+            .collect()
+    }
+
     /// The class of the historical character whose own career `career` is.
     pub(crate) fn career_class(&self, career: &str) -> Option<&str> {
         self.0

@@ -37,6 +37,8 @@ pub struct Equipment {
     pub stats: EquipmentStats,
     pub sets: Vec<Arc<EquipmentSet>>,
     pub character_owned: bool,
+    /// The historical character a unique item belongs to, by name.
+    pub owner: Option<String>,
     pub(crate) initial_node: String,
     pub(crate) world_limit: Option<u32>,
     pub permission: Option<String>,
@@ -115,6 +117,40 @@ impl Equipment {
 
     pub fn fits(&self, element: &str) -> bool {
         self.unavailable.is_none() && self.supports_class(element)
+    }
+}
+
+/// Names the character each personal item belongs to. The game binds an item to a
+/// character with a personal permission (armour, which names the character) or by giving
+/// it a `_faction` twin to pass it on (weapons, bows); the owner is then the one historical
+/// character who starts with it (`starters`). Generic unique items have neither, even when
+/// a character happens to start with one, and name nobody.
+pub(crate) fn name_owners(catalog: &mut EquipmentCatalog, starters: &BTreeMap<String, String>) {
+    let owners = catalog
+        .iter()
+        .filter(|(_, item)| item.rarity == "unique")
+        .filter_map(|(key, item)| {
+            let named = item
+                .permission
+                .as_deref()
+                .and_then(|permission| permission.split_once("_character_specific_"))
+                .map(|(_, slug)| slug);
+            let passed_on = catalog.contains_key(&format!("{key}_faction"));
+            let owner = if named.is_some() || passed_on {
+                starters.get(key).cloned().or_else(|| named.map(words))
+            } else {
+                None
+            };
+            Some((key.clone(), owner?))
+        })
+        .collect::<Vec<_>>();
+    for (key, owner) in owners {
+        if let Some(twin) = catalog.get_mut(&format!("{key}_faction")) {
+            twin.owner = Some(owner.clone());
+        }
+        if let Some(item) = catalog.get_mut(&key) {
+            item.owner = Some(owner);
+        }
     }
 }
 
@@ -413,6 +449,7 @@ impl CampaignCeos<'_> {
                         battle,
                     },
                     character_owned,
+                    owner: None,
                     permission,
                     classes: classes.into(),
                     unavailable,

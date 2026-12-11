@@ -307,9 +307,43 @@ pub(super) fn selection_panel_for(
         .filter(|k| Some(*k) != equipped);
     let key = inspecting.or(equipped);
     let catalog = editor.equipment_catalog().ok();
+    // Above a previewed item: Equip, when the character can wear it, and a way back to the
+    // equipped item.
+    let buttons = inspecting
+        .and_then(|k| Some((k, catalog?.get(k)?)))
+        .map(|(key, item)| {
+            use gpui_component::button::{Button, ButtonVariants};
+            let wearable = editor
+                .equip_issue(key, item, editor.character().element())
+                .is_none();
+            let (key, slot) = (key.to_owned(), slot.to_owned());
+            row_ui()
+                .gap_2()
+                .flex_wrap()
+                .when(wearable, |row| {
+                    row.child(Button::new("equip-item").primary().label("Equip").on_click(
+                        cx.listener(move |s, _, _, cx| {
+                            s.character_mut()
+                                .starting_ancillaries
+                                .insert(slot.clone(), key.clone());
+                            s.inspecting = None;
+                            s.edited(cx);
+                        }),
+                    ))
+                })
+                .child(
+                    Button::new("back-equipped")
+                        .label("Show equipped item")
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.inspecting = None;
+                            cx.notify();
+                        })),
+                )
+        });
     let contents = match key.and_then(|k| Some((k, catalog?.get(k)?))) {
         Some((key, item)) => col()
             .gap_2()
+            .when_some(buttons, |c, buttons| c.child(buttons))
             .when_some(
                 item.armour_model_note(editor.equipment_filters.mode),
                 |c, n| c.child(body(n).text_color(rgb(JADE))),
@@ -328,7 +362,7 @@ pub(super) fn selection_panel_for(
             .map_or("None", |i| i.title.as_str());
         format!("Equipped · {name}")
     });
-    let panel = super::skill_editor::selection_panel(
+    super::skill_editor::selection_panel(
         "selected-item",
         if inspecting.is_some() {
             "ITEM PREVIEW"
@@ -337,17 +371,7 @@ pub(super) fn selection_panel_for(
         },
         detail,
         contents,
-    );
-    panel.when(inspecting.is_some(), |panel| {
-        panel.footer(
-            gpui_component::button::Button::new("back-equipped")
-                .label("Show equipped item")
-                .on_click(cx.listener(|s, _, _, cx| {
-                    s.inspecting = None;
-                    cx.notify();
-                })),
-        )
-    })
+    )
 }
 
 /// An item as the game's item card shows it. `wide` fills the container instead of a
@@ -415,21 +439,29 @@ pub(super) fn item_details(
                     )
                 })
                 .child(
+                    // The slot icon in its own column, the name and owner lined up beside it.
                     row_ui()
                         .gap_2()
                         .items_center()
                         .when_some(slot_icon, |title, icon| {
-                            title.child(div().size(ui_length(28.)).flex_shrink_0().child(picture(
+                            title.child(div().size(ui_length(44.)).flex_shrink_0().child(picture(
                                 Some(icon),
                                 "",
                                 ObjectFit::Contain,
                             )))
                         })
                         .child(
-                            body(item.title.to_uppercase())
-                                .text_size(ui_length(17.))
-                                .font_weight(gpui::FontWeight::BOLD)
-                                .text_color(rgb(title_tone)),
+                            col()
+                                .min_w_0()
+                                .child(
+                                    body(item.title.to_uppercase())
+                                        .text_size(ui_length(17.))
+                                        .font_weight(gpui::FontWeight::BOLD)
+                                        .text_color(rgb(title_tone)),
+                                )
+                                .when_some(item.owner.as_ref(), |title, owner| {
+                                    title.child(caption(owner.clone()).text_color(rgb(GOLD)))
+                                }),
                         ),
                 ),
         )
@@ -825,6 +857,38 @@ mod tests {
             1
         );
         assert!(equipped_sets(&BTreeMap::new(), &items).is_empty());
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires installed Three Kingdoms"]
+    fn unique_items_name_the_character_they_belong_to() -> Result<()> {
+        let game =
+            game::Game::open(&game::discover_game().context("Three Kingdoms installation")?)?;
+        let items = super::super::CharacterCatalog::read(&game, None, &[])?
+            .equipment
+            .map_err(anyhow::Error::msg)?;
+        let owner = |key: &str| items[key].owner.as_deref();
+        assert_eq!(
+            owner("3k_main_ancillary_weapon_trident_halberd"),
+            Some("Lü Bu")
+        );
+        assert_eq!(
+            owner("3k_cp01_ancillary_armour_guo_jias_armour_unique"),
+            Some("Guo Jia")
+        );
+        assert_eq!(
+            owner("3k_main_ancillary_weapon_trident_halberd_faction"),
+            Some("Lü Bu")
+        );
+        // Generic items name nobody, even unique ones a character starts with.
+        for generic in [
+            "3k_main_ancillary_weapon_double_edged_sword_common",
+            "3k_main_ancillary_armour_medium_armour_wood_unique",
+            "3k_main_ancillary_mount_white_elite",
+        ] {
+            assert_eq!(owner(generic), None, "{generic}");
+        }
         Ok(())
     }
 }

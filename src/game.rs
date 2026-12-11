@@ -38,6 +38,7 @@ mod weapon_type;
 pub use weapon_type::WeaponType;
 mod traits;
 pub(crate) mod units;
+pub(crate) use equipment::name_owners;
 pub use equipment::{
     Equipment, EquipmentCatalog, EquipmentMode, EquipmentSet, EquipmentStats, SetBonus,
 };

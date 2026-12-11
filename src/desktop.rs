@@ -216,6 +216,26 @@ impl CharacterCatalog {
             })
             .map_err(Clone::clone)
             .and_then(|result| result.map_err(|e| format!("{e:#}")));
+        let mut equipment = equipment;
+        if let (Ok(items), Ok(builds)) = (&mut equipment, &historical) {
+            // Names are only a caption, so items keep no owner when they can't be read.
+            let names = game
+                .relationship_labels(packs.into_iter().flatten())
+                .and_then(|loc| {
+                    let sources =
+                        crate::unlocks::Sources::new(&game.pack, packs.into_iter().flatten());
+                    game::historical_officers::catalog(&sources, &loc)
+                })
+                .map(|recruits| {
+                    recruits
+                        .into_iter()
+                        .map(|(key, recruit)| (key, recruit.name))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let starters = builds.unique_starters(items, &names);
+            game::name_owners(items, &starters);
+        }
         Ok(Self {
             attributes: data.attributes().map_err(|e| format!("{e:#}")),
             attribute_effects: data
@@ -3854,7 +3874,23 @@ impl Editor {
             .into_any_element()
     }
 
-    /// An equipment card, laid out like the career cards. Only its Select button equips it.
+    /// Why the edited character can't equip `item`, if it can't.
+    fn equip_issue(
+        &self,
+        key: &str,
+        item: &game::Equipment,
+        element: &str,
+    ) -> Option<&'static str> {
+        item.unavailable.or_else(|| {
+            let signature = self
+                .historical_donor()
+                .is_some_and(|donor| donor.permits_gear(key, item));
+            (!(item.fits(element) || signature)).then_some("Requires a different character class")
+        })
+    }
+
+    /// An equipment card, laid out like the career cards. The preview panel's Equip button
+    /// equips it.
     fn equipment_card(
         &self,
         key: &str,
@@ -3865,19 +3901,13 @@ impl Editor {
     ) -> Stateful<Div> {
         let slot = self.slot;
         let current = worn.get(slot).map(String::as_str) == Some(key);
-        let unavailable = item.unavailable.or_else(|| {
-            let signature = self
-                .historical_donor()
-                .is_some_and(|donor| donor.permits_gear(key, item));
-            (!(item.fits(element) || signature)).then_some("Requires a different character class")
-        });
+        let unavailable = self.equip_issue(key, item, element);
         let icon = self.catalog_art(item.icon_source, &item.icon);
         let (rarity, tone) = RARITIES
             .iter()
             .find(|(raw, _, _)| *raw == item.rarity)
             .map_or(("Unknown", MUTED), |(_, label, tone)| (*label, *tone));
-        let select_key = key.to_owned();
-        let inspect_key = select_key.clone();
+        let inspect_key = key.to_owned();
         let keyboard_key = inspect_key.clone();
         let mode = self.equipment_filters.mode;
         let stats = if mode == Some(game::EquipmentMode::Records) {
@@ -3930,11 +3960,23 @@ impl Editor {
                 s.inspecting = Some(inspect_key.clone());
                 cx.notify();
             }))
+            .tooltip({
+                // The item in full, as on the sheet's equipment badges.
+                let card = equipment_picker::EquipmentTooltip::new(
+                    cx.weak_entity(),
+                    key.to_owned(),
+                    std::rc::Rc::new(worn.clone()),
+                );
+                move |_, cx| cx.new(|_| card.clone()).into()
+            })
             .child(
+                // The item's art in its own column; every line of text lines up beside it.
                 row_ui()
+                    .flex_1()
+                    .min_h_0()
                     .items_center()
                     .gap_2()
-                    .child(div().size(ui_length(32.)).flex_shrink_0().child(picture(
+                    .child(div().size(ui_length(56.)).flex_shrink_0().child(picture(
                         icon,
                         "◇",
                         ObjectFit::Contain,
@@ -3949,30 +3991,31 @@ impl Editor {
                                     .text_color(rgb(PAPER))
                                     .font_weight(gpui::FontWeight::SEMIBOLD),
                             )
-                            .child(caption(tags).truncate().text_color(rgb(tone))),
-                    )
-                    .child(
-                        Button::new("equip-item")
-                            .small()
-                            .compact()
-                            .outline()
-                            .selected(current)
-                            .disabled(unavailable.is_some() || current)
-                            .label(if current { "Equipped" } else { "Equip" })
-                            .on_click(cx.listener(move |s, _, _, cx| {
-                                cx.stop_propagation();
-                                s.character_mut()
-                                    .starting_ancillaries
-                                    .insert(slot.into(), select_key.clone());
-                                s.inspecting = None;
-                                s.edited(cx);
-                            })),
+                            .child(caption(tags).truncate().text_color(rgb(tone)))
+                            .child(
+                                // A personal item's owner leads its brief stats, in gold.
+                                row_ui()
+                                    .min_w_0()
+                                    .when_some(item.owner.clone(), |line, owner| {
+                                        line.child(
+                                            caption(format!("{owner} · "))
+                                                .flex_shrink_0()
+                                                .text_color(rgb(GOLD)),
+                                        )
+                                    })
+                                    .child(
+                                        caption(unavailable.map(str::to_owned).unwrap_or(details))
+                                            .min_w_0()
+                                            .truncate(),
+                                    ),
+                            )
+                            .when_some(item.sets.first(), |text, set| {
+                                text.child(
+                                    caption(set.title.clone()).truncate().text_color(rgb(JADE)),
+                                )
+                            }),
                     ),
             )
-            .child(caption(unavailable.map(str::to_owned).unwrap_or(details)).truncate())
-            .when_some(item.sets.first(), |row, set| {
-                row.child(caption(set.title.clone()).truncate().text_color(rgb(JADE)))
-            })
     }
 
     fn equipment_placeholder(&self, key: &str) -> Stateful<Div> {
