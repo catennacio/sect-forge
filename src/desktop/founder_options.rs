@@ -754,38 +754,40 @@ impl Editor {
                             }))
                     })),
             )
-            .when_some(
-                o.starting_rank.filter(|_| seat != Seat::Founder),
-                |panel, rank| {
-                    panel.child(
-                        row_ui()
-                            .items_center()
-                            .gap_2()
-                            .child(caption(format!("Starting rank · {rank}")))
-                            .children(
-                                [("officer-rank-down", -1, "−"), ("officer-rank-up", 1, "+")].map(
-                                    |(id, step, label)| {
-                                        Button::new(id)
-                                            .outline()
-                                            .small()
-                                            .label(label)
-                                            .disabled(!(1..=10).contains(&(i16::from(rank) + step)))
-                                            .on_click(cx.listener(move |s, _, _, cx| {
-                                                let rank =
-                                                    &mut s.config.member_mut(seat).starting_rank;
-                                                *rank = Some(
-                                                    (i16::from(rank.unwrap_or(1)) + step)
-                                                        .clamp(1, 10)
-                                                        as u8,
-                                                );
-                                                s.edited(cx);
-                                            }))
-                                    },
-                                ),
+            // Every character has a starting rank: the founder always starts at 1, and an
+            // officer without one saved starts at 1 as well, which the export applies.
+            .child({
+                let rank = if seat == Seat::Founder {
+                    1
+                } else {
+                    o.starting_rank.unwrap_or(1)
+                };
+                row_ui()
+                    .items_center()
+                    .gap_2()
+                    .child(caption(format!("Starting rank · {rank}")))
+                    .when(seat != Seat::Founder, |row| {
+                        row.children(
+                            [("officer-rank-down", -1, "−"), ("officer-rank-up", 1, "+")].map(
+                                |(id, step, label)| {
+                                    Button::new(id)
+                                        .outline()
+                                        .small()
+                                        .label(label)
+                                        .disabled(!(1..=10).contains(&(i16::from(rank) + step)))
+                                        .on_click(cx.listener(move |s, _, _, cx| {
+                                            let rank = &mut s.config.member_mut(seat).starting_rank;
+                                            *rank = Some(
+                                                (i16::from(rank.unwrap_or(1)) + step).clamp(1, 10)
+                                                    as u8,
+                                            );
+                                            s.edited(cx);
+                                        }))
+                                },
                             ),
-                    )
-                },
-            )
+                        )
+                    })
+            })
     }
 
     pub(super) fn officers(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
