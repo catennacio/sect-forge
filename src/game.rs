@@ -38,6 +38,8 @@ mod weapon_type;
 pub use weapon_type::WeaponType;
 mod traits;
 pub(crate) mod units;
+pub(crate) mod voice_lines;
+pub(crate) mod voices;
 pub(crate) use equipment::name_owners;
 pub use equipment::{
     BattleEffect, Equipment, EquipmentCatalog, EquipmentMode, EquipmentSet, EquipmentStats,

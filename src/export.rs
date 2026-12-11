@@ -833,16 +833,11 @@ fn faction_rows(
                     set(row, "is_male", art.is_male);
                     set(row, "unique", config.founder.legendary);
                     set(row, "subtype", config.founder.subtype.as_str());
-                    let voice = if art.is_male {
-                        format!("vo_actor_group_generic_any_male_{element}_general")
-                    } else {
-                        // Vanilla uses these actor groups for female Champions and Vanguards.
-                        match element {
-                            "wood" => "vo_actor_group_hero_Zheng_Jiang".into(),
-                            "fire" => "vo_actor_group_hero_Lady_Sun".into(),
-                            _ => format!("vo_actor_group_generic_female_{element}_general"),
-                        }
-                    };
+                    let voice = config
+                        .founder
+                        .voice
+                        .clone()
+                        .unwrap_or_else(|| crate::config::default_voice(!art.is_male, element));
                     set(row, "voiceover_actor", voice);
                 }
                 CLASS_TABLE => {

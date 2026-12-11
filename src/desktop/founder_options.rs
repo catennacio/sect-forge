@@ -1,5 +1,5 @@
 use super::CourtView;
-use super::catalog::filter_menu;
+use super::catalog::{Choice, choose, filter_menu};
 use super::historical_cards::HistoricalEntry;
 use super::officer_card::CardOpens;
 use super::officer_library::SortKey;
@@ -27,6 +27,7 @@ use gpui_component::{Disableable, Selectable, Sizable, button::ButtonVariants};
 pub(super) fn new_officer(library_id: Option<uuid::Uuid>) -> Officer {
     Officer {
         starting_rank: None,
+        voice: None,
         surname: name_generator::family_name("").into(),
         forename: name_generator::given_name(Gender::Male, "").into(),
         title: String::new(),
@@ -670,11 +671,130 @@ impl Editor {
         cx.notify();
     }
 
+    /// The in-game voice, from the campaign's voices of the character's gender.
+    fn voice_picker(&self, seat: Seat, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let o = self.config.member(seat);
+        let male = !o.female;
+        let picker = match self
+            .catalog_for(super::Campaign::of(&self.config))
+            .map(|catalog| catalog.voices.as_ref())
+        {
+            Ok(Ok(voices)) => {
+                let options: Vec<_> = std::iter::once(Choice {
+                    key: String::new(),
+                    label: "Automatic (element and gender)".into(),
+                    search: String::new(),
+                })
+                .chain(
+                    voices
+                        .iter()
+                        .filter(|voice| voice.male == male)
+                        .map(|voice| Choice {
+                            key: voice.key.clone(),
+                            label: voice.label.clone(),
+                            search: voice.key.clone(),
+                        }),
+                )
+                .collect();
+                let current = o.voice.as_deref().unwrap_or_default();
+                let unknown = !options.iter().any(|choice| choice.key == current);
+                gpui::div()
+                    .w(ui_length(320.))
+                    .child(choose(
+                        window,
+                        cx,
+                        format!("officer-voice-{seat:?}-{male}-{}", options.len()),
+                        options,
+                        current,
+                        "Automatic (element and gender)",
+                        move |this, key, cx| {
+                            let voice = (!key.is_empty()).then(|| key.to_owned());
+                            let o = this.config.member_mut(seat);
+                            if o.voice != voice {
+                                o.voice = voice;
+                                this.edited(cx);
+                            }
+                            this.play_voice(seat, cx);
+                        },
+                    ))
+                    .when(unknown, |picker| {
+                        picker.child(notice(
+                            "This voice is unavailable in the selected campaign.",
+                            CINNABAR,
+                        ))
+                    })
+                    .into_any_element()
+            }
+            Ok(Err(error)) => notice(error.clone(), CINNABAR).into_any_element(),
+            Err(message) => body(message.to_owned()).into_any_element(),
+        };
+        let problem = self.voice_problem.clone();
+        col()
+            .gap_1()
+            .child(
+                row_ui()
+                    .gap_3()
+                    .items_center()
+                    .child(caption("Voice"))
+                    .child(picker)
+                    .child(
+                        Button::new("play-voice")
+                            .outline()
+                            .small()
+                            .label("▶ Play")
+                            .tooltip("Play a line in this voice")
+                            .on_click(cx.listener(move |s, _, _, cx| s.play_voice(seat, cx))),
+                    ),
+            )
+            .children(problem.map(|problem| notice(problem, CINNABAR)))
+    }
+
+    /// Plays a random line in the character's voice, or the automatic one.
+    pub(super) fn play_voice(&mut self, seat: Seat, cx: &mut Context<Self>) {
+        let o = self.config.member(seat);
+        let voice = o
+            .voice
+            .clone()
+            .unwrap_or_else(|| crate::config::default_voice(o.female, o.element()));
+        let Some(pack) = self
+            .library
+            .as_ref()
+            .map(|library| library.game.pack.clone())
+        else {
+            return;
+        };
+        let played = self
+            .voice_player
+            .get_or_insert_with(|| super::voice_player::VoicePlayer::new(pack))
+            .play(&voice);
+        self.voice_problem = None;
+        cx.spawn(async move |editor, cx| {
+            let result = played
+                .recv()
+                .await
+                .unwrap_or_else(|_| Err("The voice player has stopped.".into()));
+            editor
+                .update(cx, |editor, cx| {
+                    editor.voice_problem = result.err();
+                    cx.notify();
+                })
+                .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
     /// Personal details, the same for the founder and the court: name, title, age, gender
     /// and, for court officers, starting rank.
-    pub(super) fn officer_details(&self, editor: &OfficerEditor, cx: &mut Context<Self>) -> Div {
+    pub(super) fn officer_details(
+        &self,
+        editor: &OfficerEditor,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let seat = editor.seat;
         let o = self.config.member(seat);
+        let voice = self.voice_picker(seat, window, cx);
         let age_label = if seat == Seat::Founder {
             format!("Starting age · {MIN_FOUNDER_AGE}–{MAX_FOUNDER_AGE}")
         } else {
@@ -745,6 +865,8 @@ impl Editor {
                                 let o = s.config.member_mut(seat);
                                 if o.female != female {
                                     o.female = female;
+                                    // Voices belong to one gender.
+                                    o.voice = None;
                                     o.art_set.clear();
                                     o.portrait_pack = None;
                                     o.portrait_model = None;
@@ -754,6 +876,7 @@ impl Editor {
                             }))
                     })),
             )
+            .child(voice)
             // Every character has a starting rank: the founder always starts at 1, and an
             // officer without one saved starts at 1 as well, which the export applies.
             .child({

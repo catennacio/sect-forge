@@ -190,6 +190,20 @@ impl PortraitModel {
     }
 }
 
+/// The voice a character gets when none is chosen: the generic voice of their element
+/// and gender. Vanilla gives female Wood and Fire characters these heroines' voices.
+pub(crate) fn default_voice(female: bool, element: &str) -> String {
+    if !female {
+        format!("vo_actor_group_generic_any_male_{element}_general")
+    } else {
+        match element {
+            "wood" => "vo_actor_group_hero_Zheng_Jiang".into(),
+            "fire" => "vo_actor_group_hero_Lady_Sun".into(),
+            _ => format!("vo_actor_group_generic_female_{element}_general"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Officer {
@@ -209,6 +223,9 @@ pub struct Officer {
     pub age: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starting_rank: Option<u8>,
+    /// The in-game voice's actor group; none keeps the voice the element and gender pick.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<String>,
 }
 
 impl std::ops::Deref for Officer {
@@ -238,6 +255,13 @@ impl Officer {
             self.starting_rank
                 .is_none_or(|rank| (1..=10).contains(&rank)),
             "Officer starting rank must be between 1 and 10."
+        );
+        ensure!(
+            self.voice.as_deref().is_none_or(|voice| {
+                (1..=128).contains(&voice.len())
+                    && voice.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            }),
+            "Officer voices must be a game voice key."
         );
         ensure!(
             self.age
@@ -433,6 +457,7 @@ impl From<ConfigFile> for Config {
                 female,
                 age: Some(file.founder_age),
                 starting_rank: None,
+                voice: None,
             }
         });
         Self {
@@ -488,6 +513,7 @@ impl Default for Config {
                 female: false,
                 age: Some(default_founder_age()),
                 starting_rank: None,
+                voice: None,
             },
             founder_pending: false,
             officers: Vec::new(),
@@ -1075,6 +1101,7 @@ mod tests {
         let old = config.founder.clone();
         let officer = Officer {
             starting_rank: None,
+            voice: None,
             forename: "Yue".into(),
             female: true,
             age: None,

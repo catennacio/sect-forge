@@ -556,6 +556,7 @@ mod tests {
             traits: Ok(Vec::new()),
             equipment: Ok(EquipmentCatalog::new()),
             units: Err(String::new()),
+            voices: Ok(Vec::new()),
         };
         let mut project = Config {
             expanded_compat: true,

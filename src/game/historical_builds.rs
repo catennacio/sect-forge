@@ -350,6 +350,7 @@ impl HistoricalBuilds {
             female: source.female,
             age: Some(source.age),
             starting_rank: source.rank,
+            voice: None,
         }
         .with_founder_defaults();
         let mut omitted = Vec::new();

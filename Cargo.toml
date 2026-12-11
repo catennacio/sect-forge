@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 [features]
 default = ["desktop"]
-desktop = ["dep:async-channel", "dep:fastrand", "dep:gpui", "dep:gpui-component", "dep:raw-window-handle", "dep:rfd", "dep:windows-sys"]
+desktop = ["dep:async-channel", "dep:fastrand", "dep:gpui", "dep:gpui-component", "dep:raw-window-handle", "dep:rfd", "dep:rodio", "dep:windows-sys", "dep:ww2ogg"]
 
 [dependencies]
 anyhow = "1"
@@ -32,6 +32,7 @@ png = "0.18"
 raw-window-handle = { version = "0.6", optional = true }
 regex = "1"
 rfd = { version = "0.15.4", optional = true }
+rodio = { version = "0.21.1", optional = true, default-features = false, features = ["playback", "vorbis"] }
 ron = "0.8"
 rpfm_lib = { version = "=5.3.3", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -41,6 +42,7 @@ steamlocate = "2.1"
 tempfile = "3"
 unicode-normalization = "0.1"
 uuid = { version = "1", features = ["serde", "v4", "v5"] }
+ww2ogg = { version = "0.1.0", optional = true }
 xmltree = "0.11"
 
 [target.'cfg(windows)'.dependencies]

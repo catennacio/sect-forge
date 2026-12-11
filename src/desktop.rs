@@ -65,6 +65,7 @@ mod text_size;
 use text_size::{TextSize, ui_length};
 #[cfg(any(windows, target_os = "macos"))]
 mod updater;
+mod voice_player;
 mod warlord_picker;
 use catalog::{Catalog, CatalogPage, RARITIES, TRAIT_CATEGORIES};
 use equipment_picker::EquipmentFilters;
@@ -195,6 +196,7 @@ struct CharacterCatalog {
     skills: Result<game::skills::SkillCatalog, String>,
     historical: Result<game::historical_builds::HistoricalBuilds, String>,
     units: Result<game::units::UnitCatalog, String>,
+    voices: Result<Vec<game::voices::Voice>, String>,
 }
 
 impl CharacterCatalog {
@@ -217,6 +219,11 @@ impl CharacterCatalog {
             })
             .map_err(Clone::clone)
             .and_then(|result| result.map_err(|e| format!("{e:#}")));
+        let voices = game::voices::catalog(&crate::unlocks::Sources::new(
+            &game.pack,
+            packs.into_iter().flatten(),
+        ))
+        .map_err(|e| format!("{e:#}"));
         let mut equipment = equipment;
         if let (Ok(items), Ok(builds)) = (&mut equipment, &historical) {
             // Names are only a caption, so items keep no owner when they can't be read.
@@ -248,6 +255,7 @@ impl CharacterCatalog {
             skills,
             historical,
             units,
+            voices,
         })
     }
 }
@@ -360,6 +368,10 @@ struct Editor {
     trait_candidate: Option<String>,
     /// The career clicked in the career popup, shown in full beside the cards.
     career_candidate: Option<String>,
+    /// Plays voice samples; started the first time one is played.
+    voice_player: Option<voice_player::VoicePlayer>,
+    /// Why the last voice sample did not play.
+    voice_problem: Option<String>,
     /// The unit clicked in the Military popup, shown above the cards.
     unit_candidate: Option<String>,
     /// Retinue slots in the Military popup left empty between chosen units, after removing
@@ -702,6 +714,8 @@ impl Editor {
             trait_sort: Default::default(),
             trait_candidate: None,
             career_candidate: None,
+            voice_player: None,
+            voice_problem: None,
             unit_candidate: None,
             retinue_gaps: Default::default(),
             career_filters: Default::default(),
@@ -1646,6 +1660,8 @@ impl Editor {
             let female = gender == Gender::Female;
             if o.female != female {
                 o.female = female;
+                // Voices belong to one gender.
+                o.voice = None;
                 let name = name_generator::given_name(gender, &o.forename);
                 match &self.officer_editor {
                     Some(e) => e.names[1].update(cx, |input, cx| input.set_value(name, window, cx)),
@@ -4368,7 +4384,7 @@ impl Editor {
                     .children(
                         self.officer_editor
                             .as_ref()
-                            .map(|editor| self.officer_details(editor, cx)),
+                            .map(|editor| self.officer_details(editor, window, cx)),
                     )
                     .into_any_element(),
             ),

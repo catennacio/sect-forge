@@ -517,6 +517,7 @@ fn export_against_installed_campaigns() -> Result<()> {
             adult_historical_recruits: true,
             officers: vec![crate::config::Officer {
                 starting_rank: None,
+                voice: None,
                 surname: "He".into(),
                 forename: "Qing".into(),
                 title: String::new(),

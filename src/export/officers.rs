@@ -384,7 +384,9 @@ pub(super) fn write(
                 "max_spawn_year": 190, "min_spawn_year_round": 0, "max_spawn_year_round": 999
             });
         }
-        if officer.female && field(donor, "key") == male {
+        if let Some(voice) = &officer.voice {
+            set(&mut row, "voiceover_actor", voice.as_str());
+        } else if officer.female && field(donor, "key") == male {
             let voice = if element == "wood" {
                 "vo_actor_group_hero_Zheng_Jiang"
             } else {
@@ -489,6 +491,7 @@ mod tests {
                         female: true,
                         age: Some(24),
                         starting_rank: None,
+                        voice: None,
                     },
                     Officer {
                         forename: "Ming".into(),
@@ -500,6 +503,7 @@ mod tests {
                         female: false,
                         age: Some(30),
                         starting_rank: None,
+                        voice: None,
                     },
                 ],
                 ..sample.clone()
