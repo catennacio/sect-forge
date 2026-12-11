@@ -3902,7 +3902,7 @@ impl Editor {
         let slot = self.slot;
         let current = worn.get(slot).map(String::as_str) == Some(key);
         let unavailable = self.equip_issue(key, item, element);
-        let icon = self.catalog_art(item.icon_source, &item.icon);
+        let icon = self.catalog_art(item.art.0, &item.art.1);
         let (rarity, tone) = RARITIES
             .iter()
             .find(|(raw, _, _)| *raw == item.rarity)

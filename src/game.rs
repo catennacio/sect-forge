@@ -40,7 +40,8 @@ mod traits;
 pub(crate) mod units;
 pub(crate) use equipment::name_owners;
 pub use equipment::{
-    Equipment, EquipmentCatalog, EquipmentMode, EquipmentSet, EquipmentStats, SetBonus,
+    BattleEffect, Equipment, EquipmentCatalog, EquipmentMode, EquipmentSet, EquipmentStats,
+    SetBonus,
 };
 pub use traits::{Trait, TraitCategory};
 

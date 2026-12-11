@@ -450,7 +450,7 @@ impl Editor {
                 let item = key
                     .as_ref()
                     .and_then(|key| catalog.and_then(|catalog| catalog.get(key)));
-                let icon = item.and_then(|item| self.catalog_art(item.icon_source, &item.icon));
+                let icon = item.and_then(|item| self.catalog_art(item.art.0, &item.art.1));
                 let ring = item
                     .and_then(|item| RARITIES.iter().find(|(raw, ..)| *raw == item.rarity))
                     .map_or(LINE, |(_, _, tone)| *tone);
@@ -547,7 +547,7 @@ impl Editor {
                 let item = key
                     .as_ref()
                     .and_then(|key| catalog.and_then(|catalog| catalog.get(key)));
-                let icon = item.and_then(|item| self.catalog_art(item.icon_source, &item.icon));
+                let icon = item.and_then(|item| self.catalog_art(item.art.0, &item.art.1));
                 let ring = item
                     .and_then(|item| RARITIES.iter().find(|(raw, ..)| *raw == item.rarity))
                     .map_or(LINE, |(_, _, tone)| *tone);

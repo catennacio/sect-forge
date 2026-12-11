@@ -16,6 +16,9 @@ const SET_LOC: &str = "text/db/ceo_equipped_set_bonuses__.loc";
 pub(super) const SCOPE_LOC: &str = "text/db/campaign_effect_scopes__.loc";
 const OPINION_LOC: &str = "text/db/character_relationship_opinion_topics__.loc";
 pub(super) const REPLACEMENT_LOC: &str = "text/db/ui_text_replacements__.loc";
+/// The names of weapons' battle effects and of the unit stats they change.
+const PHASE_LOC: &str = "text/db/special_ability_phases__.loc";
+const STAT_LOC: &str = "text/db/unit_stat_localisations__.loc";
 
 /// One effect as the game's tooltips show it: its text, the condition it applies under on
 /// a second line, its icon, and the game's ordering priority.
@@ -242,6 +245,8 @@ impl Game {
             SCOPE_LOC,
             OPINION_LOC,
             REPLACEMENT_LOC,
+            PHASE_LOC,
+            STAT_LOC,
         ] {
             if packs[1..].iter().any(|p| p.file(path, false).is_some()) {
                 continue;
@@ -275,6 +280,8 @@ impl Game {
                         || key.starts_with("campaign_effect_scopes_")
                         || key.starts_with("ui_text_replacements_")
                         || key.starts_with("character_relationship_opinion_topics_")
+                        || key.starts_with("special_ability_phases_onscreen_name_")
+                        || key.starts_with("unit_stat_localisations_onscreen_name_")
                 }));
             }
         }

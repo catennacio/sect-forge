@@ -400,7 +400,7 @@ pub(super) fn item_details(
             .iter()
             .find(|(raw, ..)| *raw == item.rarity)
             .map_or(("", PAPER), |(_, label, tone)| (*label, *tone));
-        let art = editor.catalog_art(item.icon_source, &item.icon);
+        let art = editor.catalog_art(item.art.0, &item.art.1);
         // The slot and class line ("Armour: Vanguard") is the small icon beside the name.
         let is_slot_line = |line: &&crate::game::EffectLine| {
             line.icon
@@ -426,8 +426,16 @@ pub(super) fn item_details(
         } else {
             None
         };
-        let records = item.stats.records.as_ref();
-        let show_romance = mode != Some(EquipmentMode::Records) || records.is_none();
+        // One campaign's stats, as the game shows: Records when the picker is filtered to
+        // it, otherwise Romance, or whichever the item has.
+        let records_shown = item.stats.records.is_some()
+            && (mode == Some(EquipmentMode::Records) || item.stats.battle.is_empty());
+        fn stats_of(item: &crate::game::Equipment, records: bool) -> &[String] {
+            match &item.stats.records {
+                Some(stats) if records => stats,
+                _ => &item.stats.battle,
+            }
+        }
         card.child(
             col()
                 .gap_1()
@@ -480,30 +488,17 @@ pub(super) fn item_details(
                     None,
                 )),
         )
-        .children(
-            item.stats
-                .battle
-                .iter()
-                .filter(|_| show_romance)
-                .filter_map(|stat| {
-                    let (label, value, shown) = split_stat(stat)?;
-                    let most = catalog
-                        .values()
-                        .flat_map(|other| other.stats.battle.iter())
-                        .filter_map(|other| split_stat(other))
-                        .filter(|(other, ..)| *other == label)
-                        .map(|(_, value, _)| value)
-                        .fold(value, f64::max);
-                    Some(stat_bar(&label, &shown, (value / most.max(1.)) as f32))
-                }),
-        )
-        .when_some(
-            records.filter(|_| mode.is_none() || mode == Some(EquipmentMode::Records)),
-            |card, stats| {
-                card.child(caption("Records"))
-                    .children(stats.iter().cloned().map(body))
-            },
-        )
+        .children(stats_of(item, records_shown).iter().filter_map(|stat| {
+            let (label, value, shown) = split_stat(stat)?;
+            let most = catalog
+                .values()
+                .flat_map(|other| stats_of(other, records_shown).iter())
+                .filter_map(|other| split_stat(other))
+                .filter(|(other, ..)| *other == label)
+                .map(|(_, value, _)| value)
+                .fold(value, f64::max);
+            Some(stat_bar(&label, &shown, (value / most.max(1.)) as f32))
+        }))
         .when(
             item.stats.lines.iter().all(|line| is_slot_line(&line)),
             |card| card.children(item.stats.effects.iter().cloned().map(body)),
@@ -512,6 +507,9 @@ pub(super) fn item_details(
             editor,
             item.stats.lines.iter().filter(|line| !is_slot_line(line)),
         ))
+        .when_some(item.battle_effect.as_ref(), |card, effect| {
+            card.child(divider()).child(battle_effect(editor, effect))
+        })
         .when(!item.sets.is_empty(), |card| {
             card.child(divider()).child(
                 col()
@@ -547,6 +545,46 @@ pub(super) fn item_details(
             )
         })
     }
+}
+
+/// A weapon's contact effect as the game's item card shows it: its icon beside its name,
+/// and each stat it changes under the name, the value tinted by whether it helps.
+fn battle_effect(editor: &Editor, effect: &crate::game::BattleEffect) -> Div {
+    let icon = effect
+        .icon
+        .as_ref()
+        .and_then(|(index, path)| editor.catalog_art(*index, path));
+    row_ui()
+        .gap_3()
+        .items_center()
+        .when_some(icon, |row, icon| {
+            row.child(div().size(ui_length(44.)).flex_shrink_0().child(picture(
+                Some(icon),
+                "",
+                ObjectFit::Contain,
+            )))
+        })
+        .child(
+            col()
+                .min_w_0()
+                .gap_1()
+                .child(
+                    body(effect.name.to_uppercase())
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(rgb(PAPER)),
+                )
+                .children(effect.stats.iter().map(|(value, stat)| {
+                    let tone = if value.starts_with('-') {
+                        super::CINNABAR
+                    } else {
+                        SET_GREEN
+                    };
+                    row_ui()
+                        .gap_2()
+                        .child(body(value.clone()).text_color(rgb(tone)))
+                        .child(body(stat.clone()).text_color(rgb(PAPER)))
+                })),
+        )
 }
 
 /// Whether `worn` holds enough of `set` for at least one of its bonuses.
@@ -889,6 +927,30 @@ mod tests {
         ] {
             assert_eq!(owner(generic), None, "{generic}");
         }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires installed Three Kingdoms"]
+    fn weapons_show_the_game_card_art_stats_and_contact_effect() -> Result<()> {
+        let game =
+            game::Game::open(&game::discover_game().context("Three Kingdoms installation")?)?;
+        let items = game.equipment(None)?;
+        let blade = &items["3k_main_ancillary_weapon_the_blue_blade"];
+        assert!(blade.art.1.ends_with("_xlarge.png"), "{}", blade.art.1);
+        assert!(
+            blade
+                .stats
+                .battle
+                .iter()
+                .any(|stat| stat.starts_with("Melee attack rate ")),
+            "{:?}",
+            blade.stats.battle
+        );
+        let effect = blade.battle_effect.as_ref().context("Blue Blade effect")?;
+        assert_eq!(effect.name, "Damaged Armour");
+        assert_eq!(effect.stats, [("-50%".to_owned(), "Armour".to_owned())]);
+        assert!(effect.icon.is_some());
         Ok(())
     }
 }
