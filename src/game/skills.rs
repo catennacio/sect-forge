@@ -573,7 +573,6 @@ fn rank_points(source: &Sources<'_>) -> Result<BTreeMap<u8, u8>> {
     Ok(budgets)
 }
 
-
 impl Game {
     /// Readable effect lines, with icons, for every skill level.
     fn skill_effects(
@@ -1506,7 +1505,7 @@ impl SkillCatalog {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use serde_json::json;
 
@@ -1514,7 +1513,7 @@ mod tests {
         value.as_object().unwrap().clone()
     }
 
-    fn fixture() -> SkillCatalog {
+    pub(crate) fn fixture() -> SkillCatalog {
         let nodes = [
             ("starter", 1, "", 1, false),
             ("branch", 0, "", 2, false),
@@ -1569,6 +1568,60 @@ mod tests {
             presets: vec![Preset {
                 row: row(json!({"key": "preset"})),
                 title: "Test preset".into(),
+                class: "Champion",
+                nodes: nodes.into(),
+                links: links.into(),
+            }],
+            available_skills: std::array::from_fn(|_| skills.keys().cloned().collect()),
+            skills,
+            effects: BTreeMap::new(),
+            abilities: BTreeMap::new(),
+            defaults: BTreeMap::new(),
+            rank_points: (1..=10).map(|rank| (rank, rank - 1)).collect(),
+        }
+    }
+
+    /// A free root, then a chain of two nodes that each need the one before, listed
+    /// parent first.
+    pub(crate) fn chain_fixture() -> SkillCatalog {
+        let nodes = [("root", 1), ("parent", 0), ("child", 0)].map(|(key, starting)| Node {
+            row: row(json!({
+                "key": key,
+                "character_skill_key": key,
+                "points_on_creation": starting,
+                "game_mode": "",
+                "visible_in_ui": true,
+                "required_num_parents": 1,
+                "can_meet_parent_requirment_with_children": false,
+            })),
+        });
+        let links = [("root", "parent"), ("parent", "child")].map(|(parent, child)| {
+            row(json!({
+                "parent_key": parent,
+                "child_key": child,
+                "link_type": "SUBSET_REQUIRED",
+            }))
+        });
+        let skills: BTreeMap<_, _> = nodes
+            .iter()
+            .map(|node| {
+                (
+                    node.skill().to_owned(),
+                    Skill {
+                        title: node.skill().into(),
+                        description: String::new(),
+                        icon: None,
+                        rank: 0,
+                        levels: 1,
+                        unique_to: None,
+                    },
+                )
+            })
+            .collect();
+        SkillCatalog {
+            presets: vec![Preset {
+                row: row(json!({"key": "preset"})),
+                title: "Chain preset".into(),
                 class: "Champion",
                 nodes: nodes.into(),
                 links: links.into(),
