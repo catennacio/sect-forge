@@ -716,7 +716,6 @@ pub(super) struct SelectionPanel {
     heading: &'static str,
     detail: Option<String>,
     contents: AnyElement,
-    footer: Option<AnyElement>,
     /// A control at the top right, beside the heading.
     action: Option<AnyElement>,
 }
@@ -732,17 +731,11 @@ pub(super) fn selection_panel(
         heading,
         detail,
         contents: contents.into_any_element(),
-        footer: None,
         action: None,
     }
 }
 
 impl SelectionPanel {
-    pub(super) fn footer(mut self, footer: impl IntoElement) -> Self {
-        self.footer = Some(footer.into_any_element());
-        self
-    }
-
     pub(super) fn action(mut self, action: impl IntoElement) -> Self {
         self.action = Some(action.into_any_element());
         self
@@ -786,8 +779,7 @@ impl SelectionPanel {
                             )
                             .children(self.action),
                     )
-                    .child(self.contents)
-                    .children(self.footer),
+                    .child(self.contents),
             )
     }
 }

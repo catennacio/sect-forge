@@ -681,7 +681,7 @@ fn ability_card_width(stage_columns: u16) -> f32 {
     380. + 320. * f32::from(stage_columns.max(1) - 1)
 }
 
-fn ability_card(
+pub(super) fn ability_card(
     editor: &Editor,
     ability: &crate::game::skills::Ability,
     skill_description: &str,

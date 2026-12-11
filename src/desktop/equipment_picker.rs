@@ -289,7 +289,7 @@ impl Render for EquipmentTooltip {
         let Some(editor) = self.editor.upgrade() else {
             return super::hover_card::frame().w(ui_length(360.));
         };
-        item_details(editor.read(cx), &self.key, &self.worn, false)
+        item_details(editor.read(cx), &self.key, &self.worn, None)
     }
 }
 
@@ -348,7 +348,7 @@ pub(super) fn selection_panel_for(
                 item.armour_model_note(editor.equipment_filters.mode),
                 |c, n| c.child(body(n).text_color(rgb(JADE))),
             )
-            .child(item_details(editor, key, worn, true))
+            .child(item_details(editor, key, worn, Some(cx.weak_entity())))
             .children(
                 item.sets
                     .iter()
@@ -376,12 +376,15 @@ pub(super) fn selection_panel_for(
 
 /// An item as the game's item card shows it. `wide` fills the container instead of a
 /// hover card's width.
+/// `panel` is the editor when the card fills the preview panel, where hovering an ability
+/// shows its card; a hover card has none and is the narrow width.
 pub(super) fn item_details(
     editor: &Editor,
     key: &str,
     worn: &BTreeMap<String, String>,
-    wide: bool,
+    panel: Option<WeakEntity<Editor>>,
 ) -> Div {
+    let wide = panel.is_some();
     use super::hover_card::{FLAVOUR, divider, frame, game_effect_lines};
     let card = frame().gap_2();
     let card = if wide {
@@ -430,6 +433,21 @@ pub(super) fn item_details(
         // it, otherwise Romance, or whichever the item has.
         let records_shown = item.stats.records.is_some()
             && (mode == Some(EquipmentMode::Records) || item.stats.battle.is_empty());
+        // Effects that grant a battle ability show the ability itself, as in the game.
+        let skills = editor.skill_catalog().ok();
+        fn ability_of<'a>(
+            line: &'a crate::game::EffectLine,
+            skills: Option<&'a crate::game::skills::SkillCatalog>,
+        ) -> Option<(&'a str, &'a crate::game::skills::Ability)> {
+            let key = line.ability.as_deref()?;
+            Some((key, skills?.abilities.get(key)?))
+        }
+        let mut abilities = item
+            .stats
+            .lines
+            .iter()
+            .filter_map(|line| ability_of(line, skills))
+            .peekable();
         fn stats_of(item: &crate::game::Equipment, records: bool) -> &[String] {
             match &item.stats.records {
                 Some(stats) if records => stats,
@@ -505,8 +523,16 @@ pub(super) fn item_details(
         )
         .child(game_effect_lines(
             editor,
-            item.stats.lines.iter().filter(|line| !is_slot_line(line)),
+            item.stats
+                .lines
+                .iter()
+                .filter(|line| !is_slot_line(line) && ability_of(line, skills).is_none()),
         ))
+        .when(abilities.peek().is_some(), |card| {
+            card.child(divider()).child(col().gap_2().children(
+                abilities.map(|(key, ability)| item_ability(editor, key, ability, panel.clone())),
+            ))
+        })
         .when_some(item.battle_effect.as_ref(), |card, effect| {
             card.child(divider()).child(battle_effect(editor, effect))
         })
@@ -544,6 +570,73 @@ pub(super) fn item_details(
                     .text_color(rgb(FLAVOUR)),
             )
         })
+    }
+}
+
+/// An ability an item grants, as the game's item card lists it: its icon beside its name
+/// and type. In the preview panel, hovering it shows the ability's full card.
+fn item_ability(
+    editor: &Editor,
+    key: &str,
+    ability: &crate::game::skills::Ability,
+    panel: Option<WeakEntity<Editor>>,
+) -> gpui::Stateful<Div> {
+    let icon = ability
+        .icon
+        .as_ref()
+        .and_then(|(index, path)| editor.catalog_art(*index, path));
+    row_ui()
+        .id(gpui::SharedString::from(format!("item-ability-{key}")))
+        .gap_3()
+        .items_center()
+        .child(div().size(ui_length(44.)).flex_shrink_0().child(picture(
+            icon,
+            "◇",
+            ObjectFit::Contain,
+        )))
+        .child(
+            col()
+                .min_w_0()
+                .child(
+                    body(ability.title.clone())
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(rgb(PAPER)),
+                )
+                .when(!ability.kind.is_empty(), |text| {
+                    text.child(caption(ability.kind.clone()).text_color(rgb(PAPER)))
+                }),
+        )
+        .when_some(panel, |row, editor| {
+            let card = AbilityTooltip {
+                editor,
+                key: key.to_owned(),
+            };
+            row.cursor_pointer()
+                .tooltip(move |_, cx| cx.new(|_| card.clone()).into())
+        })
+}
+
+/// The game's ability card for an ability an item grants.
+#[derive(Clone)]
+struct AbilityTooltip {
+    editor: WeakEntity<Editor>,
+    key: String,
+}
+
+impl Render for AbilityTooltip {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(editor) = self.editor.upgrade() else {
+            return super::hover_card::frame();
+        };
+        let editor = editor.read(cx);
+        match editor
+            .skill_catalog()
+            .ok()
+            .and_then(|skills| skills.abilities.get(&self.key))
+        {
+            Some(ability) => super::skill_tree::ability_card(editor, ability, "", false, 1),
+            None => super::hover_card::frame(),
+        }
     }
 }
 
@@ -951,6 +1044,29 @@ mod tests {
         assert_eq!(effect.name, "Damaged Armour");
         assert_eq!(effect.stats, [("-50%".to_owned(), "Armour".to_owned())]);
         assert!(effect.icon.is_some());
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires installed Three Kingdoms and 190 Expanded"]
+    fn items_name_the_abilities_they_grant() -> Result<()> {
+        let game =
+            game::Game::open(&game::discover_game().context("Three Kingdoms installation")?)?;
+        let [region, characters] = crate::expanded::packs(&game::workshop_packs())?;
+        let (region, characters) = (game::open_pack(&region)?, game::open_pack(&characters)?);
+        let catalog =
+            super::super::CharacterCatalog::read(&game, Some([&region, &characters]), &[])?;
+        let items = catalog.equipment.map_err(anyhow::Error::msg)?;
+        let skills = catalog.skills.map_err(anyhow::Error::msg)?;
+        let granted = items["3k_main_ancillary_weapon_moye"]
+            .stats
+            .lines
+            .iter()
+            .find_map(|line| line.ability.clone())
+            .context("Mo Ye grants an ability")?;
+        let ability = skills.abilities.get(&granted).context("Ability details")?;
+        assert_eq!(ability.title, "Paired Resonance");
+        assert!(!ability.stats.is_empty());
         Ok(())
     }
 }

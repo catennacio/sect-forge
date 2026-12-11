@@ -35,6 +35,8 @@ pub struct EffectLine {
     pub value: Option<f32>,
     pub icon: Option<(usize, String)>,
     pub priority: i64,
+    /// The battle ability this effect grants, if any.
+    pub ability: Option<String>,
 }
 
 /// Icons and ordering priorities from the game's effects table.
@@ -89,6 +91,7 @@ pub(super) fn effect_line(
             value: amount,
             icon,
             priority,
+            ability: None,
         });
     }
     let scope_key = scope.to_owned();
@@ -110,6 +113,7 @@ pub(super) fn effect_line(
         value: amount,
         icon,
         priority,
+        ability: None,
     })
 }
 

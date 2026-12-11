@@ -189,12 +189,32 @@ impl CampaignCeos<'_> {
         let mut armour_models = ArmourModels::new(&sources, packs)?;
         let effects = ceo_effects(doc, loc, |_| true);
         let details = super::ceo::effect_details(packs)?;
+        // Effects that enable a battle ability, so the item card can show that ability.
+        let enables: BTreeMap<String, String> = sources
+            .effective(
+                "effect_bonus_value_unit_ability_junctions",
+                &["effect", "bonus_value_id", "unit_ability"],
+            )?
+            .into_iter()
+            .filter(|row| field(row, "bonus_value_id") == "enable")
+            .map(|row| {
+                (
+                    field(&row, "effect").to_owned(),
+                    field(&row, "unit_ability").to_owned(),
+                )
+            })
+            .collect();
         let lines = super::ceo::map_ceo_effects(
             doc,
             loc,
             |_| true,
             |effect, value, scope, template, _| {
-                super::ceo::effect_line(template, value, scope, loc, details.get(effect))
+                super::ceo::effect_line(template, value, scope, loc, details.get(effect)).map(
+                    |mut line| {
+                        line.ability = enables.get(effect).cloned();
+                        line
+                    },
+                )
             },
         );
         let mut variants = BTreeMap::<String, BTreeMap<String, Row>>::new();
