@@ -7,6 +7,12 @@ on:
         description: Optional TW3K Faction Creator tag, branch, or commit SHA to build
         type: string
         required: false
+  workflow_call:
+    inputs:
+      source_ref:
+        description: TW3K Faction Creator tag, branch, or commit SHA to build
+        type: string
+        required: false
 
 permissions:
   contents: read

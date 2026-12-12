@@ -1,0 +1,108 @@
+name: Release
+
+# Push a vMAJOR.MINOR.PATCH tag that matches Cargo.toml to build both apps and publish
+# a GitHub release. The in-app updater reads tw3k-faction-creator-update.json from the
+# latest release, then downloads tw3k-faction-creator.exe (Windows) or
+# TW3K-Faction-Creator-macOS-arm64.zip (macOS) and checks its SHA-256.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out TW3K Faction Creator
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Match the tag to Cargo.toml
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [ "$TAG" != "v$version" ]; then
+            echo "Tag $TAG does not match Cargo.toml version $version" >&2
+            exit 1
+          fi
+
+  windows:
+    needs: check
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      source_ref: ${{ github.sha }}
+
+  macos:
+    needs: check
+    uses: ./.github/workflows/build-macos.yml
+    with:
+      source_ref: ${{ github.sha }}
+
+  publish:
+    name: Publish the release
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download both builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Prepare the release files
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd dist
+          unzip -p TW3K-Faction-Creator-Windows-x64.zip tw3k-faction-creator.exe > tw3k-faction-creator.exe
+          [ "$(head -c 2 tw3k-faction-creator.exe)" = "MZ" ]
+          [ "$(head -c 2 TW3K-Faction-Creator-macOS-arm64.zip)" = "PK" ]
+          unzip -l TW3K-Faction-Creator-macOS-arm64.zip "TW3K Faction Creator.app/Contents/MacOS/tw3k-faction-creator"
+          python3 - "$TAG" <<'EOF'
+          import hashlib, json, os, sys
+          names = [
+              "tw3k-faction-creator.exe",
+              "TW3K-Faction-Creator-Windows-x64.zip",
+              "TW3K-Faction-Creator-macOS-arm64.zip",
+          ]
+          assets = []
+          for name in names:
+              with open(name, "rb") as file:
+                  digest = hashlib.sha256(file.read()).hexdigest()
+              assets.append({"name": name, "size": os.path.getsize(name), "digest": f"sha256:{digest}"})
+          with open("tw3k-faction-creator-update.json", "w") as file:
+              json.dump({"tag_name": sys.argv[1], "assets": assets}, file, indent=2)
+          EOF
+          cat tw3k-faction-creator-update.json
+          ls -l
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd dist
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --latest \
+            --title "TW3K Faction Creator ${TAG#v}" \
+            --generate-notes \
+            tw3k-faction-creator.exe \
+            TW3K-Faction-Creator-Windows-x64.zip \
+            TW3K-Faction-Creator-macOS-arm64.zip \
+            tw3k-faction-creator-update.json
