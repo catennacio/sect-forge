@@ -940,7 +940,7 @@ impl Editor {
                             } else if copying {
                                 "← Officer Library"
                             } else {
-                                "← Roster"
+                                "← Court"
                             })
                             .on_click(cx.listener(move |s, _, window, cx| {
                                 if for_founder {

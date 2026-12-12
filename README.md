@@ -19,7 +19,7 @@
   <a href="#build-from-source">Build from source</a>
 </p>
 
-![The Faction identity page with campaign rules, the Warlord playstyle picker and a live campaign preview](docs/media/faction-identity.jpg)
+![The Faction page with campaign rules, Lü Bu chosen as the Warlord playstyle, and the campaign preview showing the founder in front of the faction's flag](docs/media/faction-identity.jpg)
 
 TW3K Faction Creator is a desktop editor that builds a ready-to-play mod pack for Total War: THREE KINGDOMS. Pick a playstyle and a starting city, create a founder from scratch or copy a historical one, and bring up to 99 officers to your court. You can set every officer's career, skill tree, traits, equipment, retinue and relationships. The editor reads your installed game and Workshop mods, so what you see matches what you'll get in the campaign.
 
@@ -67,7 +67,14 @@ Click **Save project…** to keep your choices as a JSON file. The editor reopen
 - **Banner:** name your faction, or click **Reroll** for a random name that suits the playstyle. Pick primary and secondary colours, or one of five ready-made palettes.
 - **Starting gold:** set your treasury on the first turn, up to 1,000,000,000. Leave it empty to keep the game's amount.
 
-The **campaign preview** beside the settings shows your founder in front of the faction's flag, with the faction name and starting city, and updates as you edit.
+The **campaign preview** beside the settings shows your founder in front of the faction's flag, in your banner colours, with the faction name and starting city. It updates as you edit. Press and hold the founder to bring the flag to the front and read the faction name written down it.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/flag-preview.jpg" alt="Campaign preview with the founder standing in front of a blue and white flag"></td>
+    <td width="50%"><img src="docs/media/flag-raised.jpg" alt="The same preview while held: the flag is in front, with Way of the Heaven written down it one word per line"></td>
+  </tr>
+</table>
 
 #### Warlord playstyles
 
@@ -104,7 +111,7 @@ Hover over almost anything on the character sheet to see what it does in the cam
 <table>
   <tr>
     <td width="50%"><img src="docs/media/tooltip-item.jpg" alt="Ancestral Pledge tooltip with damage, attack rate, attribute bonuses and the Fireborn set bonus"></td>
-    <td width="50%"><img src="docs/media/tooltip-skill.jpg" alt="Fangs of the Bat skill tooltip with its bonuses, linked skills and the ability card it grants"></td>
+    <td width="50%"><img src="docs/media/tooltip-skill.jpg" alt="Unity of the Suns skill tooltip with its bonuses, linked skills and the ability card it grants"></td>
   </tr>
   <tr>
     <td><strong>Items:</strong> damage, attack rate, attribute bonuses, granted abilities and set bonuses, as on the game's item card.</td>
@@ -177,7 +184,7 @@ The **Officer Library** keeps every character you create across all projects. Fr
 
 ### Relationships
 
-![The Relationships page with tie types and a searchable list of 1,080 characters](docs/media/relationships.jpg)
+![The Relationships page with tie types and a searchable list of 1,092 characters](docs/media/relationships.jpg)
 
 Link your founder, officers and any historical character as **Spouse**, **Parent → child**, **Friends**, **Oathsworn**, **Rivals** or **Nemeses**. Give two officers the same parent to make them siblings. Your choices replace the pair's starting history in a new campaign.
 
