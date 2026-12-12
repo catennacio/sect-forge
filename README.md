@@ -108,6 +108,10 @@ Click **Edit** to change an officer:
 - **Info:** names, character title, starting age (18–80), gender and voice.
 - **Starting rank:** officers start with every skill point their rank awards.
 
+![Editing Instinct's base value: hovering its + button highlights it and shows where the 146 total comes from, from the base, career, traits and equipment, plus its campaign effects](docs/media/attribute-stepper.jpg)
+
+Use **−** and **+** beside each attribute to change its base value, or click the number to type one. While you adjust it, hover over the row to see the total add up from the base, career, traits and equipment, along with what the attribute does in the selected campaign. The card stays open while you click, so you can watch the total change.
+
 ![Personal details with family and given names, a character title, starting age, gender and the voice set to Automatic](docs/media/personal-details.jpg)
 
 **Info** opens **Personal details**. **Roll** suggests a random family or given name. The founder's character title appears on the campaign selection and loading screens. Leave the voice on **Automatic** to match the officer's element and gender, or pick any in-game voice, such as Liu Bei's, and press **Play** to hear it first.
