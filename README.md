@@ -57,6 +57,31 @@ Click **Save project…** to keep your choices as a JSON file. The editor reopen
 
 ## Features
 
+### Faction and campaign rules
+
+**Faction** is where you set up the campaign your faction plays in.
+
+- **Campaign base:** switch between **Vanilla**, **TROM** and **190 Expanded** at any time. Before you confirm, the editor shows what changes: if your starting city isn't in the other campaign you pick a replacement, and it lists equipment that will be unequipped and anything else to review before export.
+- **Sect Mode:** hold one commandery and research paid alternatives to imported building materials. For a Warlord, it limits your territory to one commandery. Turn it off for unrestricted expansion. A summary under the playstyle shows the mechanic, the victory condition and the territory rule you've chosen.
+- **Playstyle:** play as a **Sect**, a **Cult** or a **Warlord** (see [Playstyles](#playstyles)).
+- **Banner:** name your faction, or click **Reroll** for a random name that suits the playstyle. Pick primary and secondary colours, or one of five ready-made palettes.
+- **Starting gold:** set your treasury on the first turn, up to 1,000,000,000. Leave it empty to keep the game's amount.
+
+The **campaign preview** beside the settings shows your founder in front of the faction's flag, with the faction name and starting city, and updates as you edit.
+
+#### Warlord playstyles
+
+Choose **Warlord** to found a new faction that plays by an existing warlord's rules. Warlords are grouped as **Han**, **Bandit**, **Yellow Turban**, **Nanman** and **194**, and each card shows the warlord's portrait, focus and a one-line description.
+
+For example, pick **Lü Bu** from **194**:
+
+- **Focus:** Momentum. Build Momentum by winning battles with your faction leader, and enslave captives to press on.
+- **Brought to 190 CE:** Lü Bu is normally playable only in the 194 CE campaign. The editor reads his faction from the 194 CE start and brings his mechanics, recruitment, reforms and buildings into your 190 CE campaign, along with his campaign feature script.
+- **Your court:** your characters follow Han culture rules, since the 194 CE leaders are Han Chinese.
+- **Victory:** follows Lü Bu's campaign progression.
+
+Your founder and officers are still your own: Lü Bu's mechanics are applied to your faction, not to him. Warlord playstyles need the DLC that supplies the warlord's mechanics, and some faction-specific panels and scripted actions are experimental.
+
 ### Your court at a glance
 
 ![The Court page showing the founder and officers with attributes, traits and equipment](docs/media/court.jpg)
@@ -251,6 +276,7 @@ Use `--game` to choose the installation and `--output` to choose the export fold
 | --- | --- |
 | `variant` | `"sect"`, `"cult"` or `"warlord"`. Defaults to `"sect"`. |
 | `warlord` | Source faction key for `"warlord"`, such as `"3k_main_faction_kong_rong"`. |
+| `startingGold` | Optional treasury on the first turn, up to 1,000,000,000. Omit to keep the game's amount. |
 | `sectMode` | `true` for the one-commandery rules. Defaults to `true`. |
 | `tromCompat` | `true` to build against TROM 5.2. |
 | `founderAge` | Starting age from 18 to 80. Defaults to 18. |
