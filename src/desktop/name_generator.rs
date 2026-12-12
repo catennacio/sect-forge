@@ -9,7 +9,7 @@ const MALE: &str = include_str!("../data/names/male_given.txt");
 const FEMALE: &str = include_str!("../data/names/female_given.txt");
 const FAMILY: &str = include_str!("../data/names/family.txt");
 const SECT: &str = include_str!("../data/names/sects.txt");
-const CULT: &str = include_str!("../data/names/cults.txt");
+const BANDIT: &str = include_str!("../data/names/bandits.txt");
 
 impl Gender {
     fn title(self, (male, female): (&'static str, &'static str)) -> &'static str {
@@ -92,7 +92,7 @@ pub fn family_name(current: &str) -> &'static str {
 pub fn faction_name(variant: Variant, gender: Option<Gender>, current: &str) -> String {
     let pool = match variant {
         Variant::Sect | Variant::Warlord => SECT,
-        Variant::Cult => CULT,
+        Variant::Bandit => BANDIT,
     };
     let current = faction_title(current, Gender::Male);
     let options = pool
@@ -122,7 +122,7 @@ mod tests {
 
     #[test]
     fn name_pools_are_large_and_have_unique_valid_entries() {
-        for pool in [MALE, FEMALE, FAMILY, SECT, CULT] {
+        for pool in [MALE, FEMALE, FAMILY, SECT, BANDIT] {
             let mut names = HashSet::new();
             for name in pool.lines() {
                 assert_eq!(name, name.trim());
@@ -138,7 +138,7 @@ mod tests {
         let mut faction_keys = HashSet::new();
         for gender in [Gender::Male, Gender::Female] {
             faction_keys.clear();
-            for name in SECT.lines().chain(CULT.lines()) {
+            for name in SECT.lines().chain(BANDIT.lines()) {
                 let config = Config {
                     sect_name: faction_title(name, gender).into_owned(),
                     ..Config::default()
@@ -171,7 +171,7 @@ mod tests {
 
     #[test]
     fn faction_rerolls_match_both_variant_and_gender() {
-        for (pool, variant) in [(SECT, Variant::Sect), (CULT, Variant::Cult)] {
+        for (pool, variant) in [(SECT, Variant::Sect), (BANDIT, Variant::Bandit)] {
             for gender in [None, Some(Gender::Male), Some(Gender::Female)] {
                 let mut previous = String::from("Pale Crow Sisterhood");
                 for _ in 0..64 {

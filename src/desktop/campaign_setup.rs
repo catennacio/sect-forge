@@ -496,7 +496,7 @@ impl Editor {
             Variant::Sect => {
                 "Endow chapters, collect donations, and fund a patron’s claim to the throne."
             }
-            Variant::Cult => "Take timed raid contracts and expand your Bandit Network.",
+            Variant::Bandit => "Take timed raid contracts and expand your Bandit Network.",
             Variant::Warlord => self.config.warlord().map_or(
                 "Choose a 190 CE warlord to inherit their faction mechanics.",
                 |w| w.focus.as_str(),

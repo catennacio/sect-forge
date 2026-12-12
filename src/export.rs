@@ -67,7 +67,7 @@ pub fn build(game: &Game, config: Config, output: &Path, report: impl Fn(&str)) 
     config.require_founder()?;
     let key = config.key();
     let filename = config.filename();
-    let cult = config.variant == Variant::Cult;
+    let cult = config.variant == Variant::Bandit;
     let warlord = config.warlord();
     let mut dependencies = BTreeSet::new();
     let expanded_packs = if config.expanded_compat {
@@ -690,7 +690,7 @@ fn faction_rows(
     permission_group: Option<&str>,
     playstyle: Option<&warlords::Playstyle>,
 ) -> Result<()> {
-    let cult = config.variant == Variant::Cult;
+    let cult = config.variant == Variant::Bandit;
     let donor = if let Some(playstyle) = playstyle {
         Some(playstyle.faction.clone())
     } else if cult {
@@ -1108,7 +1108,7 @@ fn variant(
             PATRON,
             config.variant.objective(),
         ],
-        Variant::Cult => vec![
+        Variant::Bandit => vec![
             "Research warband reforms in the Bandit Network and take contracts for new raids.",
             config.variant.objective(),
         ],
@@ -1175,7 +1175,7 @@ fn variant(
             }
             "Crown a Warlord"
         }
-        Variant::Cult => {
+        Variant::Bandit => {
             loc.insert(
                 format!("event_feed_strings_text_{key}_sack_title"),
                 "City sacked".into(),
@@ -1460,7 +1460,7 @@ fn scripts(
         ),
         (
             "__IS_CULT__",
-            if config.variant == Variant::Cult {
+            if config.variant == Variant::Bandit {
                 "true"
             } else {
                 "false"
@@ -1486,7 +1486,7 @@ fn scripts(
         .replace("__FACTION_KEY__", key)
         .replace(
             "__IS_CULT__",
-            if config.variant == Variant::Cult {
+            if config.variant == Variant::Bandit {
                 "true"
             } else {
                 "false"

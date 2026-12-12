@@ -327,7 +327,8 @@ pub enum Seat {
 pub enum Variant {
     #[default]
     Sect,
-    Cult,
+    #[serde(alias = "cult")]
+    Bandit,
     Warlord,
 }
 
@@ -335,7 +336,7 @@ impl Variant {
     pub fn label(self) -> &'static str {
         match self {
             Self::Sect => "Sect",
-            Self::Cult => "Cult",
+            Self::Bandit => "Bandit",
             Self::Warlord => "Warlord",
         }
     }
@@ -343,7 +344,7 @@ impl Variant {
     pub fn objective(self) -> &'static str {
         match self {
             Self::Sect => "Win when your chosen patron claims an imperial throne.",
-            Self::Cult => "Sack and withdraw from 30 different commandery cities.",
+            Self::Bandit => "Sack and withdraw from 30 different commandery cities.",
             Self::Warlord => "Follow the selected faction’s campaign progression.",
         }
     }
@@ -670,7 +671,7 @@ impl Config {
     pub(crate) fn character_family(&self) -> WarlordFamily {
         self.warlord()
             .map(|entry| entry.family.culture())
-            .unwrap_or(if self.variant == Variant::Cult {
+            .unwrap_or(if self.variant == Variant::Bandit {
                 WarlordFamily::Bandit
             } else {
                 WarlordFamily::Han

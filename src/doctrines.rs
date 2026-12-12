@@ -645,7 +645,7 @@ const CULT: [[Doctrine; 12]; 3] = [
         reform(
             "bolt_holes",
             "Bolt-Holes",
-            "Prepare safe rooms for the cult's followers during a siege.",
+            "Prepare safe rooms for the band's followers during a siege.",
             0,
             ORDER,
             2,
@@ -664,7 +664,7 @@ const CULT: [[Doctrine; 12]; 3] = [
 pub fn tree(variant: Variant) -> &'static [[Doctrine; 12]; 3] {
     match variant {
         Variant::Sect => &SECT,
-        Variant::Cult => &CULT,
+        Variant::Bandit => &CULT,
         Variant::Warlord => unreachable!("Warlords use the selected faction's reforms"),
     }
 }
@@ -740,7 +740,7 @@ const CULT_TIERS: &[InfluenceTier] = &[
 fn influence_tiers(variant: Variant) -> &'static [InfluenceTier] {
     match variant {
         Variant::Sect => SECT_TIERS,
-        Variant::Cult => CULT_TIERS,
+        Variant::Bandit => CULT_TIERS,
         Variant::Warlord => &[],
     }
 }
@@ -863,7 +863,7 @@ pub fn write(
     key: &str,
 ) -> Result<()> {
     let suffix = format!("{key}_doctrines");
-    let cult = config.variant == Variant::Cult;
+    let cult = config.variant == Variant::Bandit;
     if !cult {
         sect_progression(game, overlays, pack, key)?;
         let sets = rows(game, "technology_node_sets")?
@@ -1052,10 +1052,10 @@ fn influence(
     set(&mut effect, "effect", format!("{key}_influence_growth"));
     let mut bundles = Vec::new();
     let mut tiers = Vec::new();
-    let cult = config.variant == Variant::Cult;
+    let cult = config.variant == Variant::Bandit;
     let (name, income_effect, income_scope, income_label) = if cult {
         (
-            "Cult Influence",
+            "Bandit Influence",
             "3k_main_effect_force_all_campaign_loot_income",
             "faction_to_character_own_unseen",
             "settlement looting income",
@@ -1331,7 +1331,7 @@ fn add_sect_backdrop(root: &mut Element, faction: &str) -> Result<()> {
 }
 
 fn layout(bytes: &[u8], key: &str, variant: Variant, donors: &[&str; 3]) -> Result<Vec<u8>> {
-    let cult = variant == Variant::Cult;
+    let cult = variant == Variant::Bandit;
     let holder = if cult {
         "bandit_tech_tree_nodes_holder"
     } else {

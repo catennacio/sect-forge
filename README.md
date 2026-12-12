@@ -46,7 +46,7 @@ The editor finds Total War: THREE KINGDOMS in your Steam libraries, including St
 
 ## Quick start
 
-1. **Faction.** Choose the campaign base (**Vanilla**, **TROM** or **190 Expanded**) and a **Sect**, **Cult** or **Warlord** playstyle. Name your faction and pick its banner colours.
+1. **Faction.** Choose the campaign base (**Vanilla**, **TROM** or **190 Expanded**) and a **Sect**, **Bandit** or **Warlord** playstyle. Name your faction and pick its banner colours.
 2. **Founder.** On **Court**, create a founder, choose one from your **Officer Library**, or copy a historical character. Set their portrait, class, attributes, career, skills, traits and equipment.
 3. **Court.** Add custom officers or recruit historical ones, up to 99 in all.
 4. **Relationships.** Make officers spouses, parents and children, friends, Oathsworn, rivals or nemeses.
@@ -63,7 +63,7 @@ Click **Save project…** to keep your choices as a JSON file. The editor reopen
 
 - **Campaign base:** switch between **Vanilla**, **TROM** and **190 Expanded** at any time. Before you confirm, the editor shows what changes: if your starting city isn't in the other campaign you pick a replacement, and it lists equipment that will be unequipped and anything else to review before export.
 - **Sect Mode:** hold one commandery and research paid alternatives to imported building materials. For a Warlord, it limits your territory to one commandery. Turn it off for unrestricted expansion. A summary under the playstyle shows the mechanic, the victory condition and the territory rule you've chosen.
-- **Playstyle:** play as a **Sect**, a **Cult** or a **Warlord** (see [Playstyles](#playstyles)).
+- **Playstyle:** play as a **Sect**, a **Bandit** or a **Warlord** (see [Playstyles](#playstyles)).
 - **Banner:** name your faction, or click **Reroll** for a random name that suits the playstyle. Pick primary and secondary colours, or one of five ready-made palettes.
 - **Starting gold:** set your treasury on the first turn, up to 1,000,000,000. Leave it empty to keep the game's amount.
 
@@ -195,22 +195,22 @@ Choose your starting city on the 190 CE map, or search by name, owner or settlem
 
 ## Playstyles
 
-| **Sect** | **Cult** | **Warlord** |
+| **Sect** | **Bandit** | **Warlord** |
 | --- | --- | --- |
 | Grow Influence through doctrines and chapters. Collect donations, fund congregations and send war chests to a patron. | Expand the Bandit Network, unlock capped recruits and take timed raid contracts. | Play one of 26 warlords' mechanics (Han, Bandit, Yellow Turban, Nanman and the 194 CE starts) as a new faction. |
 | 36 reforms across community, defence and patronage. | 36 more reforms across raiding, recruitment and strongholds. | The warlord's culture, recruitment, reforms, buildings and faction rules. |
 | **Victory:** your patron claims an imperial throne. | **Victory:** **Sack and Withdraw** in 30 different commandery cities. | **Victory:** follows the warlord's campaign progression. |
 
 <details>
-<summary><strong>How Sects and Cults play</strong></summary>
+<summary><strong>How Sects and Bandits play</strong></summary>
 
 **Sect.** Envoys reveal the seats of active factions at the start. In **Diplomacy → Trade and Marriage**, offer **Make Regular Payments** as the only term. After the warlord accepts, confirm them in **Choose a Patron** on your next turn. To switch patrons, make a fresh offer to another warlord. Endow up to five chapters: each grants 6 Influence at once and 1 every three turns. Influence brings background income, diplomacy with all factions, character satisfaction and prestige at 25, 75, 150, 225 and 300. Sect ranks end at Duke or Duchess.
 
-**Cult.** Each new sack earns 5 Influence. You lose 1 per turn, and 5 when a fence's contract expires. At 10, 25 and 50 Influence you gain +5%, +10% and +20% looting income. Market Fences can offer a five-turn contract after your first sack; your armies move less while it's open.
+**Bandit.** Each new sack earns 5 Influence. You lose 1 per turn, and 5 when a fence's contract expires. At 10, 25 and 50 Influence you gain +5%, +10% and +20% looting income. Market Fences can offer a five-turn contract after your first sack; your armies move less while it's open.
 
-Sects can upgrade a **Meeting Hall** for Influence and culture income. Cults can upgrade a **Fences' Den** for banditry income and supplies. In TROM, build a **Wayside Shrine** or **Hidden Stash** in an owned minor settlement.
+Sects can upgrade a **Meeting Hall** for Influence and culture income. Bandits can upgrade a **Fences' Den** for banditry income and supplies. In TROM, build a **Wayside Shrine** or **Hidden Stash** in an owned minor settlement.
 
-**Sect Mode** is on by default for Sects and Cults. You hold every settlement in one commandery; taking territory elsewhere moves your base and leaves your old holdings as ruins. **Supply Contracts** or **Smuggler Contracts** let upgrades skip material requirements for a higher cost. Turn Sect Mode off for unrestricted expansion. Warlords default to unrestricted expansion.
+**Sect Mode** is on by default for Sects and Bandits. You hold every settlement in one commandery; taking territory elsewhere moves your base and leaves your old holdings as ruins. **Supply Contracts** or **Smuggler Contracts** let upgrades skip material requirements for a higher cost. Turn Sect Mode off for unrestricted expansion. Warlords default to unrestricted expansion.
 
 </details>
 
@@ -274,7 +274,7 @@ Use `--game` to choose the installation and `--output` to choose the export fold
 
 | JSON field | Value |
 | --- | --- |
-| `variant` | `"sect"`, `"cult"` or `"warlord"`. Defaults to `"sect"`. |
+| `variant` | `"sect"`, `"bandit"` or `"warlord"`. Defaults to `"sect"`. Older projects with `"cult"` still load as `"bandit"`. |
 | `warlord` | Source faction key for `"warlord"`, such as `"3k_main_faction_kong_rong"`. |
 | `startingGold` | Optional treasury on the first turn, up to 1,000,000,000. Omit to keep the game's amount. |
 | `sectMode` | `true` for the one-commandery rules. Defaults to `true`. |

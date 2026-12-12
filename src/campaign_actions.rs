@@ -116,7 +116,7 @@ const CULT: &[Dilemma] = &[Dilemma {
     choices: &[
         choice(
             "Take the contract",
-            "Gain 2,500 if you sack and withdraw from a new commandery seat within five turns. While the contract is active, lose 10% campaign movement. Letting it expire costs 5 Cult Influence.",
+            "Gain 2,500 if you sack and withdraw from a new commandery seat within five turns. While the contract is active, lose 10% campaign movement. Letting it expire costs 5 Bandit Influence.",
         ),
         choice("Keep a low profile", "Continue raiding on your own terms."),
     ],
@@ -131,7 +131,7 @@ pub fn write(
 ) -> Result<()> {
     let dilemmas = match variant {
         Variant::Sect => SECT,
-        Variant::Cult => CULT,
+        Variant::Bandit => CULT,
         Variant::Warlord => return Ok(()),
     };
     let suffix = format!("{key}_campaign_actions");
@@ -190,7 +190,7 @@ pub fn write(
     ] {
         add_rows(pack, table, &suffix, records)?;
     }
-    if variant == Variant::Cult {
+    if variant == Variant::Bandit {
         let heat = format!("{key}_heat");
         add_rows(pack, "effect_bundles", &suffix, vec![bundle(&heat)])?;
         add_rows(

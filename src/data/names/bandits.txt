@@ -1,4 +1,4 @@
-Ashen Bell Cult
+Ashen Bell Gang
 Ashen Dog Company
 Ashen Wolf Covenant
 Band of the Blind Moon
@@ -6,10 +6,10 @@ Band of the Broken Drum
 Banner of the Drowned Star
 Bitter Reed Circle
 Black Antler Host
-Black Banner Cult
+Black Banner Gang
 Black Famine Brotherhood
 Black Kite Host
-Black Moth Cult
+Black Moth Gang
 Black Reed Company
 Black Salt Covenant
 Black Torch Host
@@ -18,14 +18,14 @@ Blood of the Northern Road
 Blood Reed Host
 Bone Banner Company
 Bone Bell Covenant
-Bone Orchard Cult
+Bone Orchard Gang
 Bone Sash Brotherhood
 Brass Vulture Host
 Brotherhood of the Broken Seal
 Brotherhood of the Crooked Knife
 Brotherhood of the Red Pyre
 Brothers of the Red Scar
-Burning Teeth Cult
+Burning Teeth Gang
 Children of the Cinder Road
 Children of the Closed Sky
 Children of the Red Wake
@@ -45,26 +45,26 @@ Covenant of the Ragged Ox
 Covenant of the Silent Gallows
 Crimson Vulture Host
 Crow and Cinder Company
-Crow Banner Cult
+Crow Banner Gang
 Crowfire Covenant
-Cult of the Black Orchard
-Cult of the Black Sun
-Cult of the Blood Drum
-Cult of the Burning Ford
-Cult of the Carrion Bell
-Cult of the Cracked Mirror
-Cult of the Drowned Lantern
-Cult of the Hollow Moon
-Cult of the Last Ember
-Cult of the Ragged Banner
-Cult of the Red Omen
-Cult of the Ruined Gate
-Cult of the Severed Road
-Cult of the Soot Crown
-Cult of the Splintered Wheel
-Cult of the Starved Wolf
-Cult of the Storm's Teeth
-Cult of the Veiled Blade
+Band of the Black Orchard
+Band of the Black Sun
+Band of the Blood Drum
+Band of the Burning Ford
+Band of the Carrion Bell
+Band of the Cracked Mirror
+Band of the Drowned Lantern
+Band of the Hollow Moon
+Band of the Last Ember
+Band of the Ragged Banner
+Band of the Red Omen
+Band of the Ruined Gate
+Band of the Severed Road
+Band of the Soot Crown
+Band of the Splintered Wheel
+Band of the Starved Wolf
+Band of the Storm's Teeth
+Band of the Veiled Blade
 Dark Reed Brotherhood
 Keepers of the Black Flame
 Dead Lantern Company
@@ -74,9 +74,9 @@ Fanged Reed Brotherhood
 Fellowship of the Red Knife
 Followers of the Sable Banner
 Ghost Ox Company
-Ghost Reed Cult
+Ghost Reed Gang
 Ghost Torch Covenant
-Gilded Fang Cult
+Gilded Fang Gang
 Gray Vulture Host
 Hand of the Black Bell
 Hand of the Dying Star
@@ -85,7 +85,7 @@ Hollow Drum Society
 Hollow Reed Covenant
 Host of the Broken Ford
 Host of the Red Heron
-Iron Bell Cult
+Iron Bell Gang
 Iron Cinder Host
 Iron Raven Company
 Knife Rain Brotherhood
@@ -105,13 +105,13 @@ Order of the Rusted Bell
 Order of the Severed Hand
 Pale Crow Brotherhood
 Pale Fox Company
-Red Ash Cult
+Red Ash Gang
 Red Famine Covenant
 Red Fang Brotherhood
 Red Lantern Raiders
 Red Moth Company
 Red Reed Covenant
-Riven Wheel Cult
+Riven Wheel Gang
 Salt Pyre Brotherhood
 Scorched Banner Host
 Seven Scars Company
@@ -132,7 +132,7 @@ The Hollow Banner
 The Iron Wake
 The Night Tax
 The Red Tithe
-Thorn Crown Cult
+Thorn Crown Gang
 Three Knives Covenant
 Vultures of the Salt Road
 Wolves of the Red Pass

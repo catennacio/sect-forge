@@ -2113,7 +2113,7 @@ impl Editor {
                         .child(self.toggle("sect-mode", "Sect Mode", if self.config.variant == Variant::Warlord { "Limit territorial control to one commandery." } else { "Hold one commandery and research paid alternatives to imported building materials." }, self.config.sect_mode,
                             |this, _| this.config.sect_mode = !this.config.sect_mode, cx)))
                     .child(panel().gap_2().child(self.heading("190 CE playstyle", SECTION_TITLE_SIZE))
-                        .child(row_ui().gap_2().flex_wrap().children([Variant::Sect, Variant::Cult, Variant::Warlord].map(|variant| {
+                        .child(row_ui().gap_2().flex_wrap().children([Variant::Sect, Variant::Bandit, Variant::Warlord].map(|variant| {
                             let selected = self.config.variant == variant;
                             control(format!("variant-{}", variant.label()), selected).flex_1().min_w_0().h_auto().px_3().py_1()
                                 .flex_col().items_start().gap_1()
@@ -2214,7 +2214,7 @@ impl Editor {
                     })
                     .when(founder_present, |element| {
                         element
-                            .child(icon_banner(primary, secondary).absolute().inset_0().size_full())
+                            .child(icon_banner(primary, secondary, self.config.sect_name.trim()).absolute().inset_0().size_full())
                             .when_some(self.selected_art(), |element, art| {
                                 element.child(
                                     img(art)
@@ -5892,11 +5892,16 @@ const ICON_FINIAL: u32 = 0xe0c07c;
 
 /// The app icon's hanging banner: a bronze pole with round finials and a banner that
 /// ends in a point, drawn to fill its bounds. The cloth is the faction's `primary`
-/// colour, edged with a band of its `secondary` colour.
-fn icon_banner(primary: u32, secondary: u32) -> gpui::Canvas<()> {
+/// colour, edged with a band of its `secondary` colour, with the faction's `name` down
+/// the cloth in the secondary colour, one word to a line.
+fn icon_banner(primary: u32, secondary: u32, name: &str) -> gpui::Canvas<()> {
+    let words: Vec<SharedString> = name
+        .split_whitespace()
+        .map(|word| SharedString::from(word.to_owned()))
+        .collect();
     gpui::canvas(
         |_, _, _| {},
-        move |bounds, _, window, _| {
+        move |bounds, _, window, app| {
             let (x0, y0) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
             let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
             let at = |x: f32, y: f32| point(px(x0 + x), px(y0 + y));
@@ -5931,6 +5936,41 @@ fn icon_banner(primary: u32, secondary: u32) -> gpui::Canvas<()> {
             for (inset, fill) in [(0., primary), (rim, secondary), (rim * 1.7, primary)] {
                 if let Some(path) = banner(inset) {
                     window.paint_path(path, rgb(fill));
+                }
+            }
+            if !words.is_empty() {
+                let inner = rim * 1.7;
+                let width = (half - inner) * 2. * 0.84;
+                let height = (shoulder - top - inner * 2.) * 0.9;
+                let font = gpui::font("DM Sans").bold();
+                let text_system = window.text_system().clone();
+                let shape = |word: &SharedString, font_size: f32| {
+                    let run = gpui::TextRun {
+                        len: word.len(),
+                        font: font.clone(),
+                        color: Hsla::from(rgb(secondary)),
+                        background_color: None,
+                        underline: None,
+                        strikethrough: None,
+                    };
+                    text_system.shape_line(word.clone(), px(font_size), &[run], None)
+                };
+                const REFERENCE: f32 = 100.;
+                const LEADING: f32 = 1.1;
+                let widest = words
+                    .iter()
+                    .map(|word| f32::from(shape(word, REFERENCE).width))
+                    .fold(1., f32::max);
+                let font_size = (width / widest * REFERENCE)
+                    .min(height / (words.len() as f32 * LEADING))
+                    .min(half * 0.5);
+                let line_height = font_size * LEADING;
+                let mut y = top + inner + (shoulder - top) * 0.06;
+                for word in &words {
+                    let line = shape(word, font_size);
+                    let x = cx - f32::from(line.width) / 2.;
+                    line.paint(at(x, y), px(line_height), window, app).ok();
+                    y += line_height;
                 }
             }
             window.paint_quad(

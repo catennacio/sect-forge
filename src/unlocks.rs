@@ -183,7 +183,7 @@ pub fn write_recruitment(
     config: &Config,
     key: &str,
 ) -> Result<Option<String>> {
-    let donor = if config.variant == Variant::Cult {
+    let donor = if config.variant == Variant::Bandit {
         source
             .effective("factions", &["key"])?
             .into_iter()
@@ -261,7 +261,7 @@ pub fn write_recruitment(
                 "tech1",
                 unit_reform(key, config.variant, tier, unit),
             );
-        } else if config.variant == Variant::Cult
+        } else if config.variant == Variant::Bandit
             && matches!(
                 permission,
                 "3k_dlc05_unit_permission_bandit_network" | "hv_permission_bandits_basic"
@@ -381,7 +381,7 @@ fn building_tech(key: &str, variant: Variant, chain: &str, level: i64) -> String
     };
     let branch = if military {
         1
-    } else if variant == Variant::Cult || commerce || (district && chain.contains("logistics")) {
+    } else if variant == Variant::Bandit || commerce || (district && chain.contains("logistics")) {
         2
     } else {
         0
@@ -622,7 +622,7 @@ pub fn write_buildings(
     key: &str,
 ) -> Result<()> {
     let suffix = format!("{key}_building_reforms");
-    let sets: &[&str] = if config.variant == Variant::Cult {
+    let sets: &[&str] = if config.variant == Variant::Bandit {
         &["3k_dlc05_bandit"]
     } else {
         &["3k_main", "3k_main_default", "3k_main_han_chinese_shared"]
