@@ -19,9 +19,9 @@
   <a href="#build-from-source">Build from source</a>
 </p>
 
-![The Faction page with campaign rules, Lü Bu chosen as the Warlord playstyle, and the campaign preview showing the founder in front of the faction's flag](docs/media/faction-identity.jpg)
+![The Faction page with campaign rules, Liu Bei's Unity chosen as the Warlord playstyle, and the campaign preview showing the founder in front of the faction's flag](docs/media/faction-identity.jpg)
 
-TW3K Faction Creator is a desktop editor that builds a ready-to-play mod pack for Total War: THREE KINGDOMS. Pick a playstyle and a starting city, create a founder from scratch or copy a historical one, and bring up to 99 officers to your court. You can set every officer's career, skill tree, traits, equipment, retinue and relationships. The editor reads your installed game and Workshop mods, so what you see matches what you'll get in the campaign.
+TW3K Faction Creator is a desktop editor that builds a ready-to-play mod pack for Total War: THREE KINGDOMS. Pick a playstyle and a starting city, create a founder from scratch or copy a historical one, and bring up to 99 officers to your court. You can set every officer's career, skill tree, traits, equipment, starting retinue and relationships. The editor reads your installed game and Workshop mods, so what you see matches what you'll get in the campaign.
 
 ## Download
 
@@ -80,7 +80,9 @@ The **campaign preview** beside the settings shows your founder in front of the 
 
 Choose **Warlord** to found a new faction that plays by an existing warlord's rules. Warlords are grouped as **Han**, **Bandit**, **Yellow Turban**, **Nanman** and **194**, and each card shows the warlord's portrait, focus and a one-line description.
 
-For example, pick **Lü Bu** from **194**:
+For example, pick **Liu Bei** from **Han**, as in the screenshot at the top. Your faction uses his **Unity** mechanic: unify other factions, integrate Han settlements and recruit Yi archers. Victory follows his campaign progression.
+
+Warlords under **194** come from the later 194 CE start. For example, pick **Lü Bu**:
 
 - **Focus:** Momentum. Build Momentum by winning battles with your faction leader, and enslave captives to press on.
 - **Brought to 190 CE:** Lü Bu is normally playable only in the 194 CE campaign. The editor reads his faction from the 194 CE start and brings his mechanics, recruitment, reforms and buildings into your 190 CE campaign, along with his campaign feature script.
@@ -174,6 +176,12 @@ Start from a class or historical tree template, such as Gan Ning's Vanguard tree
 
 Item cards look like the game's own, with damage, attack rate, attribute bonuses, granted abilities and set membership. Filter by class, weapon type, game mode, rarity and binding. **Can equip** limits the list to what this officer can use. Personal items name their owner, and set bonuses show which pieces you have and what's still missing. In 190 Expanded the picker shows the MTU mod's equipment icons.
 
+### Starting retinue
+
+![The Military picker with six units in the retinue, a searchable unit list and the Azure Dragons unit card](docs/media/retinue.jpg)
+
+In Edit mode, open the **Military** tab and click a retinue slot to choose the units an officer brings to the campaign, up to six. Search by name, filter by type, element and tier, and sort by tier, cost or upkeep. Click a unit to see its full card, then click **Add to retinue**. Click **×** on a slot to remove a unit, or **Use class default** to go back to the class's own retinue. Your founder starts the campaign leading the chosen units, and officers bring theirs when they join.
+
 ### Historical officers
 
 ![Recruit historical officers, showing Zhao Yun with his attributes, traits and gear](docs/media/recruit-historical.jpg)
@@ -227,15 +235,15 @@ Warlord playstyles need the DLC that supplies the warlord's mechanics. Some fact
 
 ### Vanilla
 
-Works with the base game's 190 CE campaign and 88 starting settlements.
+Works with the base game's 190 CE campaign and 88 starting settlements. The export is named `tw3k_fc_<name>_vanilla.pack`.
 
 ### TROM 5.2
 
-Install both TROM Workshop parts and choose **TROM** on **Faction**. Enable the exported `!sects_<name>_trom.pack` above both parts.
+Install both TROM Workshop parts and choose **TROM** on **Faction**. Enable the exported `!tw3k_fc_<name>_trom.pack` above both parts.
 
 ### 190 Expanded
 
-Install [190 Expanded's Extra Regions](https://steamcommunity.com/sharedfiles/filedetails/?id=3240150507) and [190 Expanded Factions & Characters](https://steamcommunity.com/sharedfiles/filedetails/?id=2875547086) with their requirements, then choose **190 Expanded** on **Faction**. Enable the exported `!!!sects_<name>_190_expanded.pack` above both.
+Install [190 Expanded's Extra Regions](https://steamcommunity.com/sharedfiles/filedetails/?id=3240150507) and [190 Expanded Factions & Characters](https://steamcommunity.com/sharedfiles/filedetails/?id=2875547086) with their requirements, then choose **190 Expanded** on **Faction**. Enable the exported `!!!tw3k_fc_<name>_190e.pack` above both.
 
 Enable one exported faction pack at a time, and close the game before overwriting a pack. Other mods that replace the same campaign start or research screen can conflict. When your court needs extra copies of limited equipment, the pack may include an adjusted `campaigns/ceo_data.ccd`, so give it higher priority than its campaign base.
 
