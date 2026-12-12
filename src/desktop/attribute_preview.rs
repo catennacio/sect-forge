@@ -412,9 +412,9 @@ impl Editor {
             .items_center()
             .cursor_pointer()
             .when(legendary, |switch| switch.justify_end())
-            .bg(rgb(if legendary { 0x4c663e } else { 0x343b31 }))
+            .bg(rgb(if legendary { 0x3f7f66 } else { 0x2a3c44 }))
             .rounded_full()
-            .child(dot(if legendary { 0xd1e5c2 } else { 0x989c90 }, 13.))
+            .child(dot(if legendary { 0xdff0e6 } else { 0x93a3a5 }, 13.))
             .on_click(cx.listener(|this, _, _, cx| {
                 if this.character_read_only() {
                     return;
@@ -784,7 +784,7 @@ impl Editor {
                                                     .right_0()
                                                     .top(px(2.5))
                                                     .h(px(3.))
-                                                    .bg(rgb(0x77776f))
+                                                    .bg(rgb(0x6f7f84))
                                                     .child(
                                                         div()
                                                             .h_full()
@@ -1159,9 +1159,11 @@ impl Editor {
                     )))
                     .child(
                         body(title.to_uppercase())
+                            .min_w_0()
                             .text_size(ui_length(12.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(PAPER)),
+                            .text_color(rgb(PAPER))
+                            .truncate(),
                     )
                     .when(item.is_some(), |row| {
                         row.tooltip(

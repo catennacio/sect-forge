@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100"><rect x="4" y="4" width="92" height="92" rx="20" fill="#16242b"/><path d="M16 15 H68" stroke="#b98a4e" stroke-width="4" stroke-linecap="round"/><circle cx="16" cy="15" r="4" fill="#d9b46a"/><circle cx="68" cy="15" r="4" fill="#d9b46a"/><path d="M22 18 H62 V74 L42 84 L22 74 Z" fill="#5fa88a"/><path d="M26 22 H58 V71.5 L42 79.5 L26 71.5 Z" fill="none" stroke="#e9dcc0" stroke-width="1.5"/><g fill="none" stroke="#e9dcc0" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M30 32 H39 M34.5 32 V45"/><path d="M41.2 32 L44.3 45 L47.6 36.5 L50.9 45 L54 32"/><path d="M32.2 56.2 Q32.6 54 35.8 54 Q39.6 54 39.6 57.2 Q39.6 60.3 35.9 60.3 Q40.3 60.3 40.3 63.7 Q40.3 67 35.9 67 Q32.4 67 31.9 64.6"/><path d="M44.2 54 V67 M52.2 54 L44.6 61.4 M47.4 58.7 L52.6 67"/></g><path d="M71.5 33 C 69.5 37, 68.5 40.5, 67.5 45" stroke="#5fa88a" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+<path d="M88.5 33 C 90.5 37, 91.5 40.5, 92.5 45" stroke="#5fa88a" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+<path d="M72.5 60 C 73 53, 87 53, 87.5 60 Z" fill="#3f7f66"/>
+<path d="M77 53.6 L 80 57 L 83 53.6" stroke="#e9dcc0" stroke-width="1.5" fill="none" stroke-linejoin="round"/>
+<circle cx="80" cy="42" r="10.5" fill="#f0d3a8"/>
+<path d="M69.6 36 L 69.9 45 L 72 42.5 L 72 36 Z M90.4 36 L 90.1 45 L 88 42.5 L 88 36 Z" fill="#1d1d1d"/>
+<path d="M70.5 34.5 H89.5 L 89.3 37 Q 86.5 35 84 38 Q 82 35.5 80 38 Q 78 35.5 76 38 Q 73.5 35 70.7 37 Z" fill="#1d1d1d"/>
+<ellipse cx="76" cy="43" rx="1.9" ry="2.6" fill="#1d1d1d"/><ellipse cx="84" cy="43" rx="1.9" ry="2.6" fill="#1d1d1d"/>
+<circle cx="76.7" cy="42" r="0.8" fill="#ffffff"/><circle cx="84.7" cy="42" r="0.8" fill="#ffffff"/>
+<ellipse cx="73.3" cy="47" rx="2" ry="1.2" fill="#e9978a"/><ellipse cx="86.7" cy="47" rx="2" ry="1.2" fill="#e9978a"/>
+<path d="M77.3 47.3 Q 80 50.8 82.7 47.3 Z" fill="#7a3a2e"/>
+<path d="M71.6 32 L 73.6 21.5 Q 80 19 86.4 21.5 L 88.4 32 Z" fill="#f1e7d0"/>
+<path d="M76.6 22.5 L 77.2 31.5 M 83.4 22.5 L 82.8 31.5" stroke="#d6c7a6" stroke-width="0.9"/>
+<rect x="70.5" y="31" width="19" height="4" rx="1.2" fill="#5fa88a"/><g transform="translate(78 76) rotate(-40)">
+<path d="M0 -31 C -5.5 -23 -6.5 -15 -4.5 -10 L 4.5 -10 C 6.5 -15 5.5 -23 0 -31 Z" fill="#5fa88a" stroke="#e9dcc0" stroke-width="1.5"/>
+<rect x="-5" y="-10" width="10" height="5" rx="1" fill="#d9b46a"/>
+<rect x="-3.5" y="-5" width="7" height="19" rx="2.5" fill="#b98a4e"/>
+<rect x="-3.5" y="12" width="7" height="3" fill="#6b4a2a"/></g></svg>

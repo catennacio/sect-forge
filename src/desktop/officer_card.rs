@@ -130,21 +130,22 @@ impl Editor {
                 .gap_1()
                 .children(buttons)
         });
-        // Packed to the left with an equal gap either side of Traits, which takes only the
-        // width its names need.
+        // Always one row: Attributes, Traits and Equipment share the width and shrink
+        // together (bars get shorter, long names truncate) rather than wrapping a column
+        // onto a second line at larger text sizes or in a narrow window.
         let attributes = self.officer_attributes(o, founder, at_lv10);
         let rolled = attributes.as_ref().is_ok_and(|stats| stats.rolled_traits);
         let columns = row_ui()
             .flex_1()
             .min_w_0()
             .items_start()
-            .flex_wrap()
-            .gap_x_10()
-            .gap_y_2()
+            .gap_x_6()
             .child(
                 self.attribute_block(attributes, false, scope, cx)
-                    .w(ui_length(280.))
-                    .max_w_full(),
+                    .flex_1()
+                    .flex_basis(ui_length(280.))
+                    .min_w(ui_length(150.))
+                    .max_w(ui_length(280.)),
             )
             .child(
                 self.trait_list(&o.starting_traits, rolled, false, scope, cx)
@@ -152,9 +153,15 @@ impl Editor {
                         traits.style().size.width = Some(gpui::Length::Auto);
                         traits
                     })
+                    .flex_shrink()
+                    .min_w(ui_length(90.))
                     .max_w(ui_length(176.)),
             )
-            .child(self.equipment_list(o, scope, cx));
+            .child(
+                self.equipment_list(o, scope, cx)
+                    .flex_shrink()
+                    .min_w(ui_length(110.)),
+            );
         panel()
             .id(SharedString::from(format!("{scope}-card")))
             .py_4()
@@ -179,7 +186,7 @@ impl Editor {
             .child(
                 // Default stretch alignment gives the portrait column the right column's height; the
                 // gap matches the one between Attributes, Traits and Equipment.
-                row_ui().gap_10().child(portrait_column).child(
+                row_ui().gap_6().child(portrait_column).child(
                     col()
                         .flex_1()
                         .min_w_0()

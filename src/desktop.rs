@@ -77,18 +77,18 @@ use officer_library::{CourtView, Leave};
 
 /// Portrait tiles that load artwork before the grid has been laid out.
 const PORTRAIT_WINDOW: usize = 24;
-const INK: u32 = 0x101210;
-const RAIL: u32 = 0x151814;
-const CARD: u32 = 0x1b201a;
-const LIFT: u32 = 0x262d23;
-const LINE: u32 = 0x373f33;
-const PAPER: u32 = 0xf0e8d6;
-const MUTED: u32 = 0xb2b4a4;
-const GOLD: u32 = 0xe2bd79;
+const INK: u32 = 0x0d1418;
+const RAIL: u32 = 0x111b20;
+const CARD: u32 = 0x16242b;
+const LIFT: u32 = 0x1f3139;
+const LINE: u32 = 0x2e434c;
+const PAPER: u32 = 0xece3cf;
+const MUTED: u32 = 0xa8b5b2;
+const GOLD: u32 = 0xd9b46a;
 /// The most the Starting gold field accepts.
 const MAX_STARTING_GOLD: u32 = 1_000_000_000;
-const GOLD_HOVER: u32 = 0xf1ce8e;
-const JADE: u32 = 0xa5bf91;
+const GOLD_HOVER: u32 = 0xe6c584;
+const JADE: u32 = 0x7cc4a3;
 const CINNABAR: u32 = 0xeb967e;
 const RAIL_WIDTH: f32 = 190.;
 const PAGE_PAD: f32 = 20.;
@@ -2224,9 +2224,9 @@ impl Editor {
                             .px(px(3.))
                             .items_center()
                             .when(enabled, |element| element.justify_end())
-                            .bg(rgb(if enabled { 0x4c663e } else { 0x343b31 }))
+                            .bg(rgb(if enabled { 0x3f7f66 } else { 0x2a3c44 }))
                             .rounded_full()
-                            .child(dot(if enabled { 0xd1e5c2 } else { 0x989c90 }, 13.)),
+                            .child(dot(if enabled { 0xdff0e6 } else { 0x93a3a5 }, 13.)),
                     ),
             )
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -4789,7 +4789,7 @@ impl Editor {
             .w(px(width))
             .h(px(height))
             .flex_shrink_0()
-            .bg(rgb(0x151d16));
+            .bg(rgb(0x13222a));
         if let Some(art) = self.campaign_map_art() {
             map = map.child(
                 img(art)
@@ -6069,9 +6069,9 @@ fn control_style(id: impl Into<SharedString>, selected: bool, primary: bool) -> 
         .cursor_pointer()
         .hover(move |style| {
             if primary {
-                style.bg(rgb(0xf1ce8e)).border_color(rgb(PAPER))
+                style.bg(rgb(GOLD_HOVER)).border_color(rgb(PAPER))
             } else {
-                style.bg(rgb(LIFT)).border_color(rgb(0x68735f))
+                style.bg(rgb(LIFT)).border_color(rgb(0x5a707a))
             }
         })
         .focus(|style| style.border_color(rgb(GOLD)))

@@ -20,7 +20,7 @@ use crate::{
 /// Node size and the gaps between columns and rows, at the default text size.
 const NODE: f32 = 58.;
 const ROW_GAP: f32 = 24.;
-const IDLE_LINK: u32 = 0x5a5a52;
+const IDLE_LINK: u32 = 0x52646b;
 const DESCRIPTION: u32 = 0xc8a85a;
 /// The game's ability card shows gains in green and losses in red.
 const GAIN: u32 = 0x5fcf4a;

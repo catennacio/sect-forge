@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src/data/tw3k-faction-creator.png" alt="TW3K Faction Creator emblem" width="88">
+  <img src="src/data/tw3k-faction-creator.png" alt="TW3K Faction Creator icon: a jade TW3K war banner, a calligraphy brush and a smiling strategist" width="128">
 </p>
 
 <h1 align="center">TW3K Faction Creator</h1>
@@ -114,7 +114,7 @@ Click **Edit** to change an officer:
 
 ### Careers
 
-![The Career picker sorted by highest total points, hovering Purple-eyed Wanderer while Tempestuous General stays selected](docs/media/career-picker.jpg)
+![The Career picker hovering The Burning Heart while Tempestuous General stays selected](docs/media/career-picker.jpg)
 
 Choose from all 1,397 careers in the selected campaign. Search by name, stat or bonus (for example, *reduced faction-wide army upkeep*), filter by stat or effect, scope and modifier, and sort by name or by **Highest total points** to find the strongest careers first. **Reset filters** clears everything at once. Each card shows the career's historical owner, number of effects, points and headline bonus.
 
@@ -122,7 +122,7 @@ Hover over a career to see all its effects, so you can compare it with the selec
 
 ### Traits
 
-![The Traits picker with Determined, Energetic and Committed selected, hovering Committed to show its effects](docs/media/traits.jpg)
+![The Traits picker with Determined, Energetic and Committed selected, hovering Agile to show its effects](docs/media/traits.jpg)
 
 Give each character up to three starting traits, including one physical trait, or leave them empty to keep the campaign's defaults. All 122 traits come from the selected campaign, with their icons, element, Good or Bad rating, points and effects. Filter by element, stat or effect and scope, or search by name. Hover over a trait to see its full effects and quote, and click a selected trait's **×** to remove it. The campaign's class restrictions and trait conflicts apply.
 
@@ -148,7 +148,7 @@ The **Officer Library** keeps every character you create across all projects. Fr
 
 ### Relationships
 
-![The Relationships page with tie types and a searchable list of 1,092 characters](docs/media/relationships.jpg)
+![The Relationships page with tie types and a searchable list of 1,080 characters](docs/media/relationships.jpg)
 
 Link your founder, officers and any historical character as **Spouse**, **Parent → child**, **Friends**, **Oathsworn**, **Rivals** or **Nemeses**. Give two officers the same parent to make them siblings. Your choices replace the pair's starting history in a new campaign.
 

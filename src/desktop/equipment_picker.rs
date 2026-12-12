@@ -729,7 +729,7 @@ fn stat_bar(label: &str, shown: &str, share: f32) -> Div {
                 .text_color(rgb(PAPER)),
         )
         .child(
-            div().w_full().h(px(4.)).bg(rgb(0x4a4d47)).child(
+            div().w_full().h(px(4.)).bg(rgb(0x3a4c54)).child(
                 div()
                     .h_full()
                     .w(gpui::relative(share.clamp(0., 1.)))
