@@ -72,7 +72,30 @@ Click an officer to open their character sheet. It shows the full-length portrai
 - **Skills** shows the officer's skill tree as the game lays it out.
 - **Military** shows their retinue, with each unit's stats, abilities and unit type. Units come from the game and your installed mods.
 
-Hover over an attribute to see its campaign effects, or over an item to see its stats and the abilities it grants. Set names light up when a set bonus is active.
+### Hover for details
+
+Hover over almost anything on the character sheet to see what it does in the campaign.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/tooltip-item.jpg" alt="Ancestral Pledge tooltip with damage, attack rate, attribute bonuses and the Fireborn set bonus"></td>
+    <td width="50%"><img src="docs/media/tooltip-skill.jpg" alt="Fangs of the Bat skill tooltip with its bonuses, linked skills and the ability card it grants"></td>
+  </tr>
+  <tr>
+    <td><strong>Items:</strong> damage, attack rate, attribute bonuses, granted abilities and set bonuses, as on the game's item card.</td>
+    <td><strong>Skills:</strong> bonuses, linked skills and the ability the skill grants, with when it's active, its effects and range.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/tooltip-unit.jpg" alt="Imperial Lancer Cavalry unit card with tier, cost, upkeep, role, abilities and combat stats"></td>
+    <td><img src="docs/media/tooltip-attribute.jpg" alt="Instinct tooltip breaking the total into base, career, traits and equipment, with its campaign effects in 190 Expanded"></td>
+  </tr>
+  <tr>
+    <td><strong>Retinue units:</strong> the full unit card with tier, cost, upkeep, role, abilities and combat stats, read from the game and your mods.</td>
+    <td><strong>Attributes:</strong> where the total comes from (base, career, traits, equipment) and what it does in the selected campaign.</td>
+  </tr>
+</table>
+
+Set names light up when a set bonus is active.
 
 ### Edit any officer
 
@@ -82,14 +105,26 @@ Click **Edit** to change an officer:
 
 - **Class and Legendary status:** pick any of the five classes and turn **Legendary** on or off.
 - **Base attributes:** each one sits beside its class default, so you can always see what you changed.
-- **Info:** set the family and given names (or roll random ones), a character title, starting age (18–80) and gender. Pick the in-game voice and press **Play** to hear it.
+- **Info:** names, character title, starting age (18–80), gender and voice.
 - **Starting rank:** officers start with every skill point their rank awards.
+
+![Personal details with family and given names, a character title, starting age, gender and the voice set to Automatic](docs/media/personal-details.jpg)
+
+**Info** opens **Personal details**. **Roll** suggests a random family or given name. The founder's character title appears on the campaign selection and loading screens. Leave the voice on **Automatic** to match the officer's element and gender, or pick any in-game voice, such as Liu Bei's, and press **Play** to hear it first.
 
 ### Careers
 
-![The Career picker searching 1,397 careers, with the selected career's effects](docs/media/career-picker.jpg)
+![The Career picker sorted by highest total points, hovering Purple-eyed Wanderer while Tempestuous General stays selected](docs/media/career-picker.jpg)
 
-Choose from every career in the selected campaign. Search by name, stat or bonus (for example, *reduced faction-wide army upkeep*) and filter by stat or effect, scope and modifier. The panel on the right lists every effect and says when it applies, for example only while the officer is prime minister.
+Choose from all 1,397 careers in the selected campaign. Search by name, stat or bonus (for example, *reduced faction-wide army upkeep*), filter by stat or effect, scope and modifier, and sort by name or by **Highest total points** to find the strongest careers first. **Reset filters** clears everything at once. Each card shows the career's historical owner, number of effects, points and headline bonus.
+
+Hover over a career to see all its effects, so you can compare it with the selected career in the panel on the right. That panel says when each effect applies, for example only while the officer is prime minister, heir or faction leader. **Use class default** returns to the class's own background.
+
+### Traits
+
+![The Traits picker with Determined, Energetic and Committed selected, hovering Committed to show its effects](docs/media/traits.jpg)
+
+Give each character up to three starting traits, including one physical trait, or leave them empty to keep the campaign's defaults. All 122 traits come from the selected campaign, with their icons, element, Good or Bad rating, points and effects. Filter by element, stat or effect and scope, or search by name. Hover over a trait to see its full effects and quote, and click a selected trait's **×** to remove it. The campaign's class restrictions and trait conflicts apply.
 
 ### Skill trees
 
@@ -126,7 +161,6 @@ Choose your starting city on the 190 CE map, or search by name, owner or settlem
 ### More
 
 - **Portraits:** browse male and female artwork for the selected campaign, or a Workshop art pack. Packs that need it are listed as dependencies of your export.
-- **Traits:** up to three starting traits per character, with names, icons, effects and conflicts from the selected campaign.
 - **Text size:** choose 100%, 110%, 125% or 150% in the sidebar.
 - **Your data carries over:** projects, the Officer Library and settings from Sect Forge move across automatically on first launch.
 
