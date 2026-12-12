@@ -5880,40 +5880,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c107b6f4780854c8b126e228ea8869f4d7b71260f962fefb57b996b8959ba6b"
 
 [[package]]
-name = "tw3k-faction-creator"
-version = "0.43.2"
-dependencies = [
- "anyhow",
- "async-channel 2.5.0",
- "clap",
- "embed-resource",
- "fastrand 2.5.0",
- "gpui",
- "gpui-component",
- "hex",
- "image",
- "indexmap",
- "liblzma-sys",
- "png 0.18.1",
- "raw-window-handle",
- "regex",
- "rfd",
- "rodio",
- "ron",
- "rpfm_lib",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "steamlocate",
- "tempfile",
- "unicode-normalization",
- "uuid",
- "windows-sys 0.61.2",
- "ww2ogg",
- "xmltree",
-]
-
-[[package]]
 name = "security-framework"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7177,6 +7143,40 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 dependencies = [
  "core_maths",
+]
+
+[[package]]
+name = "tw3k-faction-creator"
+version = "0.43.2"
+dependencies = [
+ "anyhow",
+ "async-channel 2.5.0",
+ "clap",
+ "embed-resource",
+ "fastrand 2.5.0",
+ "gpui",
+ "gpui-component",
+ "hex",
+ "image",
+ "indexmap",
+ "liblzma-sys",
+ "png 0.18.1",
+ "raw-window-handle",
+ "regex",
+ "rfd",
+ "rodio",
+ "ron",
+ "rpfm_lib",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "steamlocate",
+ "tempfile",
+ "unicode-normalization",
+ "uuid",
+ "windows-sys 0.61.2",
+ "ww2ogg",
+ "xmltree",
 ]
 
 [[package]]
