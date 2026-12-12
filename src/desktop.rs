@@ -2009,7 +2009,7 @@ impl Editor {
     fn identity(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let stacked = window.viewport_size().width < px(920. * self.text_size.factor());
         col().gap_3()
-            .child(self.heading("Faction identity", 32.))
+            .child(self.heading("Faction", 32.))
             .child(row_ui().gap_3().items_start().when(stacked, |row| row.flex_col())
                 .child(col().flex_1().min_w_0().gap_3().when(stacked, |col| col.w_full().flex_none())
                     .child(panel().gap_2().child(self.heading("Campaign rules", 24.))
@@ -2098,12 +2098,15 @@ impl Editor {
                     })
                     .flex_shrink_0()
                     .overflow_hidden()
-                    .bg(linear_gradient(
-                        155.,
-                        linear_color_stop(rgb(primary), 0.),
-                        linear_color_stop(rgb(CARD), 1.),
-                    ))
-                    .when_some(self.campaign_map_art(), |element, art| {
+                    .when(founder_present, |art| art.bg(rgb(ICON_TILE)))
+                    .when(!founder_present, |art| {
+                        art.bg(linear_gradient(
+                            155.,
+                            linear_color_stop(rgb(primary), 0.),
+                            linear_color_stop(rgb(CARD), 1.),
+                        ))
+                    })
+                    .when_some(self.campaign_map_art().filter(|_| !founder_present), |element, art| {
                         element.child(
                             img(art)
                                 .absolute()
@@ -2115,22 +2118,7 @@ impl Editor {
                     })
                     .when(founder_present, |element| {
                         element
-                            .child(
-                                div()
-                                    .absolute()
-                                    .inset_0()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(
-                                        div()
-                                            .border_1()
-                                            .border_color(rgb(secondary))
-                                            .rounded_full()
-                                            .size(art_height * 0.62)
-                                            .opacity(0.45),
-                                    ),
-                            )
+                            .child(icon_banner(primary, secondary).absolute().inset_0().size_full())
                             .when_some(self.selected_art(), |element, art| {
                                 element.child(
                                     img(art)
@@ -5797,6 +5785,75 @@ const MAP_DRAG_THRESHOLD: f32 = 4.;
 
 /// The settlement map's closest zoom.
 const MAX_MAP_ZOOM: f32 = 5.;
+
+/// The app icon's colours, for the founder's banner backdrop. The banner cloth takes
+/// the faction's own colours.
+const ICON_TILE: u32 = 0x1c2f38;
+const ICON_BRONZE: u32 = 0xc49a5c;
+const ICON_FINIAL: u32 = 0xe0c07c;
+
+/// The app icon's hanging banner: a bronze pole with round finials and a banner that
+/// ends in a point, drawn to fill its bounds. The cloth is the faction's `primary`
+/// colour, edged with a band of its `secondary` colour.
+fn icon_banner(primary: u32, secondary: u32) -> gpui::Canvas<()> {
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let (x0, y0) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+            let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+            let at = |x: f32, y: f32| point(px(x0 + x), px(y0 + y));
+            let cx = w / 2.;
+            let half = (w * 0.31).min(h * 0.3);
+            let top = h * 0.075;
+            let pole = (h * 0.012).max(3.);
+            let pole_half = half + h * 0.09;
+            let finial = pole * 2.4;
+            let shoulder = h * 0.8;
+            let tip = h * 0.93;
+            // The banner, inset by `d` along every edge.
+            let banner = |d: f32| {
+                let (left, right) = (cx - half + d, cx + half - d);
+                let (dx, dy) = (half, tip - shoulder);
+                let lift = d * (dx * dx + dy * dy).sqrt() / dx;
+                let corner = shoulder + d * dy / dx - lift;
+                let mut path = gpui::PathBuilder::fill();
+                path.add_polygon(
+                    &[
+                        at(left, top + d),
+                        at(right, top + d),
+                        at(right, corner),
+                        at(cx, tip - lift),
+                        at(left, corner),
+                    ],
+                    true,
+                );
+                path.build().ok()
+            };
+            let rim = half * 0.07;
+            for (inset, fill) in [(0., primary), (rim, secondary), (rim * 1.7, primary)] {
+                if let Some(path) = banner(inset) {
+                    window.paint_path(path, rgb(fill));
+                }
+            }
+            window.paint_quad(
+                gpui::fill(
+                    Bounds::new(at(cx - pole_half, top - pole / 2.), size(px(pole_half * 2.), px(pole))),
+                    rgb(ICON_BRONZE),
+                )
+                .corner_radii(px(pole / 2.)),
+            );
+            for x in [cx - pole_half, cx + pole_half] {
+                window.paint_quad(
+                    gpui::fill(
+                        Bounds::new(at(x - finial, top - finial), size(px(finial * 2.), px(finial * 2.))),
+                        rgb(ICON_FINIAL),
+                    )
+                    .corner_radii(px(finial)),
+                );
+            }
+        },
+    )
+}
 
 fn render_app_icon(side: u32) -> Option<Arc<RenderImage>> {
     use image::{Frame, ImageFormat, RgbaImage, imageops};
