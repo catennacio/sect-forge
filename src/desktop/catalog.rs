@@ -5,7 +5,6 @@ use crate::game::TraitCategory;
 use gpui::{AnyElement, Context, Div, SharedString, Window, prelude::*};
 use gpui_component::{
     IndexPath, Sizable,
-    button::Button,
     menu::{DropdownMenu, PopupMenuItem},
     select::{SearchableVec, Select, SelectEvent, SelectItem, SelectState},
 };
@@ -28,9 +27,8 @@ pub(super) fn filter_menu<T: Copy + Eq + 'static, L: Into<SharedString>>(
         .unwrap_or_default();
     let editor = cx.weak_entity();
     col().gap_1().child(caption(title)).child(
-        Button::new(title)
+        super::action_button(title, cx)
             .small()
-            .outline()
             .label(current)
             .dropdown_caret(true)
             .dropdown_menu(move |mut menu, _, _| {

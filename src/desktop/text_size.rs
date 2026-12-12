@@ -3,7 +3,6 @@ use std::{fs, path::Path};
 use gpui::{Context, Div, Rems, prelude::*, px, rems};
 use gpui_component::{
     Theme,
-    button::Button,
     menu::{DropdownMenu, PopupMenuItem},
 };
 use serde::{Deserialize, Serialize};
@@ -78,8 +77,7 @@ impl Editor {
         col()
             .gap_1()
             .child(
-                Button::new("text-size")
-                    .outline()
+                super::action_button("text-size", cx)
                     .label(format!("Text size · {}%", selected.percent()))
                     .dropdown_caret(true)
                     .dropdown_menu(move |mut menu, _, _| {

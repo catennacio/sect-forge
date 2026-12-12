@@ -1,4 +1,4 @@
-use super::CourtView;
+use super::{CourtView, Page};
 use super::catalog::{Choice, choose, filter_menu};
 use super::historical_cards::HistoricalEntry;
 use super::officer_card::CardOpens;
@@ -348,6 +348,7 @@ impl Editor {
             let key = career.key.clone();
             detail = detail.child(caption(format!("Current · {current}"))).child(
                 Button::new("apply-career")
+                    .primary()
                     .label(format!("Use {}", career.title))
                     .on_click(cx.listener(move |editor, _, _, cx| {
                         editor.character_mut().starting_career = Some(key.clone());
@@ -738,8 +739,7 @@ impl Editor {
                     .child(caption("Voice"))
                     .child(picker)
                     .child(
-                        Button::new("play-voice")
-                            .outline()
+                        super::action_button("play-voice", cx)
                             .small()
                             .label("▶ Play")
                             .tooltip("Play a line in this voice")
@@ -893,8 +893,7 @@ impl Editor {
                         row.children(
                             [("officer-rank-down", -1, "−"), ("officer-rank-up", 1, "+")].map(
                                 |(id, step, label)| {
-                                    Button::new(id)
-                                        .outline()
+                                    super::action_button(id, cx)
                                         .small()
                                         .label(label)
                                         .disabled(!(1..=10).contains(&(i16::from(rank) + step)))
@@ -962,7 +961,7 @@ impl Editor {
                             } else {
                                 "Recruit historical officers"
                             },
-                            28.,
+                            super::PAGE_TITLE_SIZE,
                         )
                         .flex_1(),
                     )
@@ -1113,7 +1112,7 @@ impl Editor {
                 .into_iter()
                 .map(|(index, o)| {
                     let buttons = vec![
-                        Button::new(SharedString::from(format!("promote-officer-{index}")))
+                        super::action_button(SharedString::from(format!("promote-officer-{index}")), cx)
                             .small()
                             .compact()
                             .label("Make founder")
@@ -1124,7 +1123,7 @@ impl Editor {
                                 }
                             }))
                             .into_any_element(),
-                        Button::new(SharedString::from(format!("remove-officer-{index}")))
+                        super::action_button(SharedString::from(format!("remove-officer-{index}")), cx)
                             .small()
                             .compact()
                             .label("Remove")
@@ -1237,14 +1236,15 @@ impl Editor {
                     .gap_2()
                     .flex_wrap()
                     .items_center()
-                    .child(self.heading("Court", 28.).flex_1())
+                    // With the column's gap_2, the title sits gap_3 above the content.
+                    .mb_1()
+                    .child(self.page_heading(Page::Officers, "Court").flex_1())
                     .child(caption(format!(
                         "{} / {MAX_OFFICERS} places filled",
                         self.config.officer_count()
                     )))
                     .child(
-                        Button::new("browse-officer-library")
-                            .outline()
+                        super::action_button("browse-officer-library", cx)
                             .small()
                             .label("Officer Library")
                             .on_click(cx.listener(|s, _, window, cx| {
@@ -1256,7 +1256,7 @@ impl Editor {
                             })),
                     )
                     .child(
-                        Button::new("add-historical-officer")
+                        super::action_button("add-historical-officer", cx)
                             .small()
                             .label("Recruit historical")
                             .on_click(cx.listener(|s, _, window, cx| {

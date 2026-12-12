@@ -30,7 +30,7 @@ pub(super) fn founder_badge() -> gpui::AnyElement {
         .rounded(px(4.))
         .bg(rgb(GOLD))
         .text_color(rgb(INK))
-        .text_size(ui_length(12.))
+        .text_size(ui_length(super::TEXT_SMALL))
         .font_weight(gpui::FontWeight::BOLD)
         .child("♛")
         .child("Founder")
@@ -49,7 +49,7 @@ pub(super) fn in_court_badge() -> gpui::AnyElement {
         .border_1()
         .border_color(rgb(LINE))
         .text_color(rgb(MUTED))
-        .text_size(ui_length(12.))
+        .text_size(ui_length(super::TEXT_SMALL))
         .font_weight(gpui::FontWeight::SEMIBOLD)
         .child("✓")
         .child("In court")
@@ -75,7 +75,7 @@ impl Editor {
             .id(SharedString::from(format!("{scope}-career")))
             .child(
                 body(title.to_uppercase())
-                    .text_size(ui_length(12.))
+                    .text_size(ui_length(super::TEXT_SMALL))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(rgb(PAPER))
                     .truncate(),
@@ -167,7 +167,7 @@ impl Editor {
             .py_4()
             .px_3()
             .when(founder, |card| {
-                card.border_3().border_color(rgb(GOLD)).bg(rgb(0x2a2418))
+                card.border_3().border_color(rgb(GOLD)).bg(rgb(super::SELECTED_FILL))
             })
             .when_some(opens, |card, open| {
                 card.cursor_pointer()
@@ -198,9 +198,9 @@ impl Editor {
                                 .child(
                                     body(o.name())
                                         .max_w_full()
-                                        .text_size(ui_length(17.))
+                                        .text_size(ui_length(super::TEXT_NAME))
                                         .font_weight(gpui::FontWeight::EXTRA_BOLD)
-                                        .text_color(rgb(if o.legendary { GOLD } else { PAPER }))
+                                        .text_color(rgb(if o.legendary { super::LEGENDARY_GOLD } else { PAPER }))
                                         .truncate(),
                                 )
                                 .when(!o.title.is_empty(), |row| {

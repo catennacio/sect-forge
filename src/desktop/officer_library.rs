@@ -4,7 +4,6 @@ use anyhow::{Context as _, Result, ensure};
 use gpui::{AnyElement, Context, Div, SharedString, Window, prelude::*};
 use gpui_component::{
     Disableable, Sizable, WindowExt as _,
-    button::{Button, ButtonVariants as _},
 };
 use uuid::Uuid;
 
@@ -694,7 +693,7 @@ impl Editor {
             return;
         }
         let editor = cx.weak_entity();
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, cx| {
             let editor = editor.clone();
             dialog
                 .title("Delete saved officer?")
@@ -704,7 +703,7 @@ impl Editor {
                 )))
                 .confirm()
                 .button_props(
-                    gpui_component::dialog::DialogButtonProps::default()
+                    super::dialog_buttons(cx)
                         .ok_text("Delete")
                         .ok_variant(gpui_component::button::ButtonVariant::Danger)
                         .cancel_text("Cancel"),
@@ -1017,13 +1016,15 @@ impl Editor {
                     .gap_3()
                     .items_center()
                     .flex_wrap()
-                    .when(origin.is_none(), |row| row.child(Button::new("library-back-court").small().outline()
+                    // With the column's gap_2, the title sits gap_3 above the content.
+                    .mb_1()
+                    .when(origin.is_none(), |row| row.child(super::action_button("library-back-court", cx).small()
                         .label("← Court").on_click(cx.listener(|s,_,window,cx|s.leave_character(Leave::To(Page::Officers),window,cx)))))
                     .when(origin.is_some(), |row| {
-                        row.child(Button::new("cancel-founder-picker").custom(super::secondary_button(cx)).small().compact().label("Cancel")
+                        row.child(super::action_button("cancel-founder-picker", cx).small().label("Cancel")
                             .on_click(cx.listener(|s, _, window, cx| s.cancel_founder_picker(window, cx))))
                     })
-                    .child(self.heading(if origin.is_some() { "Choose your founder" } else { "Officer Library" }, 28.).flex_1())
+                    .child(self.heading(if origin.is_some() { "Choose your founder" } else { "Officer Library" }, super::PAGE_TITLE_SIZE).flex_1())
                     // The library is unlimited; only a project's court has a size limit.
                     .child(caption(match self.saved_officers.entries().count() {
                         1 => "1 saved officer".to_owned(),
@@ -1031,16 +1032,16 @@ impl Editor {
                     }))
                     .when(origin.is_none(), |row| {
                         row.child(
-                        Button::new("create-saved-officer")
-                            .custom(super::secondary_button(cx)).small().compact()
+                        super::action_button("create-saved-officer", cx)
+                            .small()
                             .label("Create officer")
                             .on_click(cx.listener(|s, _, window, cx| {
                                 s.create_saved_officer(window, cx)
                             })),
                     )
                     .child(
-                        Button::new("copy-historical-officer")
-                            .custom(super::secondary_button(cx)).small().compact()
+                        super::action_button("copy-historical-officer", cx)
+                            .small()
                             .label("Copy historical")
                             .on_click(cx.listener(|s, _, window, cx| {
                                 s.court_view = CourtView::HistoricalTemplate;
@@ -1145,7 +1146,7 @@ impl Editor {
             buttons.push(super::officer_card::in_court_badge());
         } else {
             buttons.push(
-                Button::new(SharedString::from(format!("add-saved-{id}")))
+                super::action_button(SharedString::from(format!("add-saved-{id}")), cx)
                     .small()
                     .compact()
                     .label("Add to court")
@@ -1164,7 +1165,7 @@ impl Editor {
         }
         if !is_founder {
             buttons.push(
-                Button::new(SharedString::from(format!("promote-saved-{id}")))
+                super::action_button(SharedString::from(format!("promote-saved-{id}")), cx)
                     .small()
                     .compact()
                     .label("Make founder")
@@ -1188,7 +1189,7 @@ impl Editor {
             );
         }
         buttons.extend([
-            Button::new(SharedString::from(format!("clone-saved-{id}")))
+            super::action_button(SharedString::from(format!("clone-saved-{id}")), cx)
                 .small()
                 .compact()
                 .label("Clone")
@@ -1197,7 +1198,7 @@ impl Editor {
                     s.clone_saved_officer(id, window, cx)
                 }))
                 .into_any_element(),
-            Button::new(SharedString::from(format!("delete-saved-{id}")))
+            super::action_button(SharedString::from(format!("delete-saved-{id}")), cx)
                 .small()
                 .compact()
                 .label("Delete")
@@ -1396,7 +1397,7 @@ impl Editor {
         // Wide enough for its four buttons at every text size.
         let width = gpui::px(600. * self.text_size.factor());
         let editor = cx.weak_entity();
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, cx| {
             let overwrite = editor.clone();
             let as_new = editor.clone();
             let skip = editor.clone();
@@ -1410,7 +1411,7 @@ impl Editor {
                 )))
                 .overlay_closable(false)
                 .button_props(
-                    gpui_component::dialog::DialogButtonProps::default()
+                    super::dialog_buttons(cx)
                         .ok_text("Overwrite")
                         .cancel_text("Cancel"),
                 )
@@ -1419,7 +1420,7 @@ impl Editor {
                     let as_new = as_new.clone();
                     vec![
                         cancel(window, cx),
-                        Button::new("roster-dont-save")
+                        super::action_button("roster-dont-save", cx)
                             .label("Don't save")
                             .on_click(move |_, window, cx| {
                                 window.close_dialog(cx);
@@ -1429,7 +1430,7 @@ impl Editor {
                                 });
                             })
                             .into_any_element(),
-                        Button::new("roster-save-new")
+                        super::action_button("roster-save-new", cx)
                             .label("Save as new officer")
                             .on_click(move |_, window, cx| {
                                 let _ = as_new.update(cx, |this, cx| {
@@ -1516,7 +1517,7 @@ impl Editor {
             format!("Save the changes to {name} before leaving? Don't save discards them.")
         };
         let editor = cx.weak_entity();
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, cx| {
             let save = editor.clone();
             let skip = editor.clone();
             dialog
@@ -1528,7 +1529,7 @@ impl Editor {
                 .child(body(question.clone()))
                 .overlay_closable(false)
                 .button_props(
-                    gpui_component::dialog::DialogButtonProps::default()
+                    super::dialog_buttons(cx)
                         .ok_text(if draft { "Choose founder" } else { "Save" })
                         .cancel_text("Cancel"),
                 )
@@ -1536,7 +1537,7 @@ impl Editor {
                     let skip = skip.clone();
                     vec![
                         cancel(window, cx),
-                        Button::new("dont-save")
+                        super::action_button("dont-save", cx)
                             .label(if draft { "Discard draft" } else { "Don't save" })
                             .on_click(move |_, window, cx| {
                                 window.close_dialog(cx);

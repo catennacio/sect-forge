@@ -44,7 +44,7 @@ impl Editor {
                     .justify_between()
                     .items_center()
                     .gap_2()
-                    .child(caption("190 CE playstyles"))
+                    .child(caption("190 CE PLAYSTYLES"))
                     .child(
                         caption(
                             selected

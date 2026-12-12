@@ -27,7 +27,7 @@ impl Editor {
         let secondary = super::secondary_button(cx);
         col()
             .gap_2()
-            .child(self.heading("Founder's seat", 26.))
+            .child(self.heading("Founder's seat", super::SECTION_TITLE_SIZE))
             .child(
                 Button::new("create-founder")
                     .custom(primary)

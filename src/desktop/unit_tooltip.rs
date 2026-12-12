@@ -14,7 +14,7 @@ const GOOD: u32 = 0x3fbf3f;
 const FAIR: u32 = 0xe8a020;
 const POOR: u32 = 0xd8401c;
 const TRACK: u32 = 0x4a4844;
-const BAD_BULLET: u32 = 0xd8401c;
+const BAD_BULLET: u32 = POOR;
 const PANEL: u32 = 0x0d0b10;
 const ABILITY_BACKDROP: u32 = 0x1c1a20;
 /// The game tints the soldier at runtime, so the untinted art needs a dark backdrop.
@@ -63,7 +63,7 @@ fn frame() -> Div {
         .bg(rgb(PANEL))
         .border_1()
         .border_color(rgb(LINE))
-        .rounded(px(6.))
+        .rounded(px(super::PANEL_RADIUS))
         .shadow_lg()
 }
 
@@ -144,13 +144,13 @@ pub(super) fn unit_details(editor: &Editor, unit: &Unit, frame: Div) -> Div {
                 .gap_0p5()
                 .child(
                     div()
-                        .text_size(ui_length(11.))
+                        .text_size(ui_length(super::TEXT_CAPTION))
                         .text_color(rgb(PAPER))
                         .child(class_line.to_uppercase()),
                 )
                 .child(
                     div()
-                        .text_size(ui_length(15.))
+                        .text_size(ui_length(super::TEXT_NAME))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(rgb(PAPER))
                         .child(unit.title.to_uppercase()),
@@ -169,7 +169,7 @@ pub(super) fn unit_details(editor: &Editor, unit: &Unit, frame: Div) -> Div {
             )
             .child(
                 div()
-                    .text_size(ui_length(14.))
+                    .text_size(ui_length(super::TEXT_BASE))
                     .font_weight(FontWeight::BOLD)
                     .text_color(rgb(PAPER))
                     .child(value.to_string()),
@@ -195,7 +195,7 @@ pub(super) fn unit_details(editor: &Editor, unit: &Unit, frame: Div) -> Div {
                 .justify_center()
                 .rounded_full()
                 .bg(rgb(tone))
-                .text_size(ui_length(12.))
+                .text_size(ui_length(super::TEXT_SMALL))
                 .font_weight(FontWeight::BOLD)
                 .text_color(rgb(PAPER))
                 .child(unit.tier.to_string()),
@@ -233,7 +233,7 @@ pub(super) fn unit_details(editor: &Editor, unit: &Unit, frame: Div) -> Div {
                 )
                 .child(
                     div()
-                        .text_size(ui_length(13.))
+                        .text_size(ui_length(super::TEXT_BODY))
                         .text_color(rgb(PAPER))
                         .child(bullet.text.clone()),
                 )
@@ -295,7 +295,7 @@ pub(super) fn unit_details(editor: &Editor, unit: &Unit, frame: Div) -> Div {
         }));
     frame
         .child(header)
-        .child(div().h(px(1.)).w_full().bg(rgb(0x4a4844)))
+        .child(div().h(px(1.)).w_full().bg(rgb(TRACK)))
         .child(costs)
         .when(!unit.bullets.is_empty(), |frame| frame.child(bullets))
         .when(!unit.abilities.is_empty(), |frame| frame.child(abilities))
@@ -303,7 +303,7 @@ pub(super) fn unit_details(editor: &Editor, unit: &Unit, frame: Div) -> Div {
         .when(!unit.description.is_empty(), |frame| {
             frame.child(
                 div()
-                    .text_size(ui_length(12.))
+                    .text_size(ui_length(super::TEXT_SMALL))
                     .text_color(rgb(MUTED))
                     .child(unit.description.clone()),
             )
@@ -342,7 +342,7 @@ fn stat_cell(stat: &Stat, icon: Option<String>) -> Div {
                 )
                 .child(
                     div()
-                        .text_size(ui_length(14.))
+                        .text_size(ui_length(super::TEXT_BASE))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(if empty { 0x6e6b66 } else { PAPER }))
                         .child(format_value(stat)),
@@ -429,13 +429,13 @@ impl Render for InfoTip {
             .bg(rgb(PANEL))
             .border_1()
             .border_color(rgb(LINE))
-            .rounded(px(6.))
+            .rounded(px(super::PANEL_RADIUS))
             .shadow_lg()
             .child(
                 col()
                     .child(
                         div()
-                            .text_size(ui_length(13.))
+                            .text_size(ui_length(super::TEXT_BODY))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(PAPER))
                             .child(self.title.to_uppercase()),
@@ -443,7 +443,7 @@ impl Render for InfoTip {
                     .when_some(self.kind.clone(), |title, kind| {
                         title.child(
                             div()
-                                .text_size(ui_length(12.))
+                                .text_size(ui_length(super::TEXT_SMALL))
                                 .text_color(rgb(MUTED))
                                 .child(kind),
                         )
@@ -453,7 +453,7 @@ impl Render for InfoTip {
                 tip.child(
                     div()
                         .w_full()
-                        .text_size(ui_length(13.))
+                        .text_size(ui_length(super::TEXT_BODY))
                         .text_color(rgb(PAPER))
                         .child(self.body.clone()),
                 )
@@ -462,7 +462,7 @@ impl Render for InfoTip {
                 tip.child(
                     div()
                         .w_full()
-                        .text_size(ui_length(12.))
+                        .text_size(ui_length(super::TEXT_SMALL))
                         .text_color(rgb(GOLD))
                         .child(note),
                 )

@@ -46,11 +46,11 @@ The editor finds Total War: THREE KINGDOMS in your Steam libraries, including St
 
 ## Quick start
 
-1. **Identity.** Choose the campaign base (**Vanilla**, **TROM** or **190 Expanded**) and a **Sect**, **Cult** or **Warlord** playstyle. Name your faction and pick its banner colours.
-2. **Founder.** On **Roster**, create a founder, choose one from your **Officer Library**, or copy a historical character. Set their portrait, class, attributes, career, skills, traits and equipment.
+1. **Faction.** Choose the campaign base (**Vanilla**, **TROM** or **190 Expanded**) and a **Sect**, **Cult** or **Warlord** playstyle. Name your faction and pick its banner colours.
+2. **Founder.** On **Court**, create a founder, choose one from your **Officer Library**, or copy a historical character. Set their portrait, class, attributes, career, skills, traits and equipment.
 3. **Court.** Add custom officers or recruit historical ones, up to 99 in all.
 4. **Relationships.** Make officers spouses, parents and children, friends, Oathsworn, rivals or nemeses.
-5. **Starting settlement.** Pick your starting city on the 190 CE map.
+5. **Settlement.** Pick your starting city on the 190 CE map.
 6. **Review & export.** Check the summary, then click **Export mod pack**. Enable the pack in your mod manager, above the campaign base it was built for, and start a new 190 CE campaign.
 
 Click **Save project…** to keep your choices as a JSON file. The editor reopens your last project the next time you launch it.
@@ -61,7 +61,7 @@ Click **Save project…** to keep your choices as a JSON file. The editor reopen
 
 ![The Court page showing the founder and officers with attributes, traits and equipment](docs/media/court.jpg)
 
-**Roster** shows your founder and every officer as a card with their class, age, five attributes, traits and equipped items. Search the court, filter by class, and sort by total or by any attribute. Turn on **Lv10** to compare officers as they'll be at level 10.
+**Court** shows your founder and every officer as a card with their class, age, five attributes, traits and equipped items. Search the court, filter by class, and sort by total or by any attribute. Turn on **Lv10** to compare officers as they'll be at level 10.
 
 ### Character sheet
 
@@ -156,7 +156,7 @@ The **Officer Library** keeps every character you create across all projects. Fr
 
 Link your founder, officers and any historical character as **Spouse**, **Parent → child**, **Friends**, **Oathsworn**, **Rivals** or **Nemeses**. Give two officers the same parent to make them siblings. Your choices replace the pair's starting history in a new campaign.
 
-### Starting settlement
+### Settlement
 
 ![The 190 Expanded map with warlord portraits and Poyang selected](docs/media/starting-settlement.jpg)
 
@@ -199,11 +199,11 @@ Works with the base game's 190 CE campaign and 88 starting settlements.
 
 ### TROM 5.2
 
-Install both TROM Workshop parts and choose **TROM** on **Identity**. Enable the exported `!sects_<name>_trom.pack` above both parts.
+Install both TROM Workshop parts and choose **TROM** on **Faction**. Enable the exported `!sects_<name>_trom.pack` above both parts.
 
 ### 190 Expanded
 
-Install [190 Expanded's Extra Regions](https://steamcommunity.com/sharedfiles/filedetails/?id=3240150507) and [190 Expanded Factions & Characters](https://steamcommunity.com/sharedfiles/filedetails/?id=2875547086) with their requirements, then choose **190 Expanded** on **Identity**. Enable the exported `!!!sects_<name>_190_expanded.pack` above both.
+Install [190 Expanded's Extra Regions](https://steamcommunity.com/sharedfiles/filedetails/?id=3240150507) and [190 Expanded Factions & Characters](https://steamcommunity.com/sharedfiles/filedetails/?id=2875547086) with their requirements, then choose **190 Expanded** on **Faction**. Enable the exported `!!!sects_<name>_190_expanded.pack` above both.
 
 Enable one exported faction pack at a time, and close the game before overwriting a pack. Other mods that replace the same campaign start or research screen can conflict. When your court needs extra copies of limited equipment, the pack may include an adjusted `campaigns/ceo_data.ccd`, so give it higher priority than its campaign base.
 

@@ -6,7 +6,10 @@ use std::collections::BTreeSet;
 use gpui::{
     AnyElement, Context, Div, ObjectFit, SharedString, Stateful, Window, div, prelude::*, px, rgb,
 };
-use gpui_component::{Disableable, Selectable, Sizable, button::Button};
+use gpui_component::{
+    Disableable, Selectable, Sizable,
+    button::{Button, ButtonVariants as _},
+};
 
 use super::{
     Catalog, Editor, GOLD, JADE, LINE, MUTED, PAPER, body, caption, catalog::filter_menu, col,
@@ -232,7 +235,7 @@ impl Editor {
                 .border_1()
                 // Default units keep a plain border; chosen ones are gold.
                 .border_color(rgb(if key.is_some() && !default {
-                    0x806742
+                    super::SELECTED_LINE
                 } else {
                     LINE
                 }))
@@ -258,7 +261,7 @@ impl Editor {
                     div()
                         .w_full()
                         .text_center()
-                        .text_size(ui_length(11.))
+                        .text_size(ui_length(super::TEXT_CAPTION))
                         // Room for two lines on every card, so long names don't make
                         // their card taller.
                         .line_height(ui_length(14.))
@@ -395,7 +398,7 @@ impl Editor {
                                 .h(ui_length(24.))
                                 .px_2()
                                 .flex_shrink_0()
-                                .text_size(ui_length(11.))
+                                .text_size(ui_length(super::TEXT_CAPTION))
                                 .child("Use class default")
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.character_mut().retinue.clear();
@@ -432,6 +435,7 @@ impl Editor {
                     .flex_wrap()
                     .child(
                         Button::new("add-unit-to-retinue")
+                    .primary()
                             .small()
                             .disabled(full)
                             .label(if full {
@@ -583,7 +587,7 @@ impl Editor {
                 .border_color(rgb(if inspected {
                     GOLD
                 } else if unit_key.is_some() && !default {
-                    0x806742
+                    super::SELECTED_LINE
                 } else {
                     LINE
                 }))
@@ -598,7 +602,7 @@ impl Editor {
                     div()
                         .w_full()
                         .text_center()
-                        .text_size(ui_length(11.))
+                        .text_size(ui_length(super::TEXT_CAPTION))
                         .line_height(ui_length(14.))
                         .h(ui_length(28.))
                         .line_clamp(2)
@@ -620,6 +624,7 @@ impl Editor {
                             .top(px(0.))
                             .right(px(2.))
                             .px_1()
+                            // An icon glyph, not text, so it sits outside the text scale.
                             .text_size(ui_length(18.))
                             .line_height(ui_length(20.))
                             .text_color(rgb(MUTED))

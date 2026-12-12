@@ -1,6 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use gpui_component::button::ButtonVariants as _;
 
 use super::*;
 use crate::{config::SkillTree, game::skills::SkillCatalog, startpos::Mode};
@@ -176,13 +175,13 @@ impl Editor {
             // with each other, and the boxes take only the height they need.
             let tree_panel = |title: String, caption_text: String, board: AnyElement, button| {
                 panel()
-                    .flex_1()
-                    .min_w_0()
-                    .gap_3()
+                .flex_1()
+                .min_w_0()
+                .gap_2()
                     .child(
                         col()
                             .gap_1()
-                            .child(self.heading(title, 22.))
+                            .child(self.heading(title, super::SECTION_TITLE_SIZE))
                             .child(caption(caption_text)),
                     )
                     .child(board)
@@ -194,8 +193,7 @@ impl Editor {
             let current_count = self
                 .current_skill_tree(false)
                 .map_or(0, |(_, preset, _)| visible(preset));
-            let keep = Button::new("keep-template")
-                .outline()
+            let keep = super::action_button("keep-template", cx)
                 .label("Keep current tree")
                 .on_click(cx.listener(|s, _, _, cx| {
                     s.skill_template_preview = None;
@@ -204,6 +202,7 @@ impl Editor {
                     cx.notify();
                 }));
             let apply = Button::new("use-template")
+                    .primary()
                 .label("Use this tree")
                 .on_click(cx.listener(move |s, _, _, cx| {
                     let Some(key) = s.skill_template_preview.take() else {
@@ -392,6 +391,7 @@ impl Editor {
             let key = key.to_owned();
             detail = detail.child(
                 Button::new("apply-skill")
+                    .primary()
                     .label(format!("Use {}", catalog.skills[&key].title))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         let mut tree = s
@@ -426,9 +426,8 @@ impl Editor {
                 .map_or(node.skill(), |skill| skill.title.as_str());
             let key = node.skill().to_owned();
             detail = detail.child(
-                Button::new("compare-original")
+                super::action_button("compare-original", cx)
                     .small()
-                    .outline()
                     .label(format!("Compare original · {original}"))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.skill_candidate = Some(key.clone());

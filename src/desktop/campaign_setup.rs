@@ -1,7 +1,6 @@
 use super::*;
 use crate::config::{CharacterBuild, Officer};
 use crate::relationships::{Person, display_key};
-use gpui_component::button::ButtonVariants as _;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Campaign {
@@ -446,7 +445,7 @@ impl Editor {
                     ));
                 }
                 if !changes.removed.is_empty() {
-                    section = section.child(caption("Equipment to unequip")).children(
+                    section = section.child(caption("EQUIPMENT TO UNEQUIP")).children(
                         changes.removed.iter().map(|item| {
                             body(format!(
                                 "{} · {} · {}",

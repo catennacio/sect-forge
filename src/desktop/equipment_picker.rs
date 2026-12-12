@@ -332,7 +332,7 @@ pub(super) fn selection_panel_for(
                     ))
                 })
                 .child(
-                    Button::new("back-equipped")
+                    super::action_button("back-equipped", cx)
                         .label("Show equipped item")
                         .on_click(cx.listener(|s, _, _, cx| {
                             s.inspecting = None;
@@ -460,7 +460,7 @@ pub(super) fn item_details(
                 .when(!rarity.is_empty(), |title| {
                     title.child(
                         caption(rarity.to_uppercase())
-                            .text_size(ui_length(12.))
+                            .text_size(ui_length(super::TEXT_SMALL))
                             .text_color(rgb(PAPER)),
                     )
                 })
@@ -481,7 +481,7 @@ pub(super) fn item_details(
                                 .min_w_0()
                                 .child(
                                     body(item.title.to_uppercase())
-                                        .text_size(ui_length(17.))
+                                        .text_size(ui_length(super::TEXT_NAME))
                                         .font_weight(gpui::FontWeight::BOLD)
                                         .text_color(rgb(title_tone)),
                                 )
@@ -729,7 +729,7 @@ fn stat_bar(label: &str, shown: &str, share: f32) -> Div {
                 .text_color(rgb(PAPER)),
         )
         .child(
-            div().w_full().h(px(4.)).bg(rgb(0x3a4c54)).child(
+            div().w_full().h(px(4.)).bg(rgb(super::LINE)).child(
                 div()
                     .h_full()
                     .w(gpui::relative(share.clamp(0., 1.)))

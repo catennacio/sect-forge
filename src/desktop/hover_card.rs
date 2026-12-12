@@ -4,8 +4,7 @@ use gpui::{Context, Div, ObjectFit, WeakEntity, Window, div, prelude::*, px, rgb
 
 use super::{CARD, Editor, GOLD, LINE, PAPER, body, caption, col, picture, row_ui, ui_length};
 
-/// Flavour text colour, like the game's gold italics.
-pub(super) const FLAVOUR: u32 = 0xc8a85a;
+pub(super) use super::FLAVOUR;
 
 pub(super) fn divider() -> Div {
     div().h(px(1.)).w_full().bg(rgb(LINE))
@@ -63,7 +62,7 @@ pub(super) fn frame() -> Div {
         .bg(rgb(CARD))
         .border_1()
         .border_color(rgb(LINE))
-        .rounded(px(6.))
+        .rounded(px(super::PANEL_RADIUS))
         .shadow_lg()
 }
 
@@ -218,7 +217,7 @@ pub(super) fn subject_details(editor: &Editor, subject: &Subject, wide: bool) ->
                             )))
                             .child(
                                 body(item.title.to_uppercase())
-                                    .text_size(ui_length(16.))
+                                    .text_size(ui_length(super::TEXT_NAME))
                                     .font_weight(gpui::FontWeight::BOLD)
                                     .text_color(rgb(PAPER)),
                             ),
@@ -234,11 +233,7 @@ pub(super) fn subject_details(editor: &Editor, subject: &Subject, wide: bool) ->
                                         div()
                                             .w(ui_length(18.))
                                             .flex_shrink_0()
-                                            .text_color(rgb(if *liked {
-                                                0x6fbf5a
-                                            } else {
-                                                0xd05a4e
-                                            }))
+                                            .text_color(rgb(if *liked { super::GAIN } else { super::LOSS }))
                                             .font_weight(gpui::FontWeight::BOLD)
                                             .child(if *liked { "✓" } else { "✗" }),
                                     )
@@ -337,7 +332,7 @@ impl AttributeEffectRow {
                     .child(
                         div()
                             .w_full()
-                            .text_size(ui_length(13.))
+                            .text_size(ui_length(super::TEXT_BODY))
                             .text_color(rgb(PAPER))
                             .child(label),
                     )

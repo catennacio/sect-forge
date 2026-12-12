@@ -15,11 +15,11 @@ use gpui::{
     Entity, FocusHandle, Hsla, ObjectFit, PathPromptOptions, Pixels, Point, Render, RenderImage,
     Rgba, ScrollHandle, ScrollWheelEvent, SharedString, Stateful, StyledImage as _, Subscription,
     TitlebarOptions, Window, WindowBounds, WindowOptions, div, ease_in_out, img, linear_color_stop,
-    linear_gradient, point, prelude::*, px, relative, rgb, rgba, size,
+    linear_gradient, point, prelude::*, px, relative, rgb, rgba, size, svg,
 };
 use gpui_component::{
     Disableable, Root, Selectable, Sizable, Theme, ThemeMode, WindowExt as _,
-    button::{Button, ButtonCustomVariant},
+    button::{Button, ButtonCustomVariant, ButtonVariants as _},
     color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState},
     input::{Input, InputEvent, InputState},
     scroll::{Scrollbar, ScrollbarAxis, ScrollbarShow},
@@ -77,6 +77,8 @@ use officer_library::{CourtView, Leave};
 
 /// Portrait tiles that load artwork before the grid has been laid out.
 const PORTRAIT_WINDOW: usize = 24;
+// The app's palette. Interface code uses only these; the game-replica tooltips and
+// character sheet keep the game's own colours, named in their modules.
 const INK: u32 = 0x0d1418;
 const RAIL: u32 = 0x111b20;
 const CARD: u32 = 0x16242b;
@@ -90,6 +92,22 @@ const MAX_STARTING_GOLD: u32 = 1_000_000_000;
 const GOLD_HOVER: u32 = 0xe6c584;
 const JADE: u32 = 0x7cc4a3;
 const CINNABAR: u32 = 0xeb967e;
+/// The border and fill of a selected control, tile or the founder's card.
+const SELECTED_LINE: u32 = 0x806742;
+const SELECTED_FILL: u32 = 0x343122;
+/// A control's border under the pointer.
+const HOVER_LINE: u32 = 0x5a707a;
+/// The track of a switch that is on.
+const SWITCH_ON: u32 = 0x3f7f66;
+/// The dimming behind popups and the busy overlay.
+const SCRIM: u32 = 0x000000b8;
+/// Gains and losses in tooltips, as the game shows them.
+const GAIN: u32 = 0x5fcf4a;
+const LOSS: u32 = 0xd05a4e;
+/// Gold flavour and description text in tooltips, like the game's gold italics.
+const FLAVOUR: u32 = 0xc8a85a;
+/// Legendary characters' names, in the game's gold.
+const LEGENDARY_GOLD: u32 = 0xd2ab55;
 const RAIL_WIDTH: f32 = 190.;
 const PAGE_PAD: f32 = 20.;
 const APP_ICON_SIZE: f32 = 32.;
@@ -125,6 +143,9 @@ impl Artwork {
 
 impl AssetSource for Artwork {
     fn load(&self, key: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if let Some(icon) = rail_icon(key) {
+            return Ok(Some(Cow::Borrowed(icon)));
+        }
         if key == "icons/loader.svg" {
             return Ok(Some(Cow::Borrowed(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9" fill="none" stroke="black" stroke-width="3" stroke-linecap="round"/></svg>"#)));
         }
@@ -271,14 +292,74 @@ enum Page {
     Library,
 }
 
+/// Text sizes for everything that isn't a heading. Every text uses one of these:
+/// - [`TEXT_TINY`]: the densest labels on the character sheet, such as equipment slots.
+/// - [`TEXT_CAPTION`]: captions, field labels and small controls.
+/// - [`TEXT_SMALL`]: status lines, badges, sheet section labels and tooltip notes.
+/// - [`TEXT_BODY`]: body text, buttons and tooltip text.
+/// - [`TEXT_BASE`]: the window's default size and values that stand out.
+/// - [`TEXT_NAME`]: a bold name on a card or tooltip.
+const TEXT_TINY: f32 = 10.;
+const TEXT_CAPTION: f32 = 12.;
+const TEXT_SMALL: f32 = 13.;
+const TEXT_BODY: f32 = 14.;
+const TEXT_BASE: f32 = 15.;
+const TEXT_NAME: f32 = 16.;
+
+/// Heading sizes. Every heading uses one of three:
+/// - [`PAGE_TITLE_SIZE`]: a page's title, including sub-pages such as the officer library
+///   and the historical recruit list.
+/// - [`SECTION_TITLE_SIZE`]: a panel, popup or overlay title.
+/// - [`ITEM_TITLE_SIZE`]: the name on a card or tile.
+const PAGE_TITLE_SIZE: f32 = 32.;
+const SECTION_TITLE_SIZE: f32 = 24.;
+const ITEM_TITLE_SIZE: f32 = 20.;
+
+/// The rail's page icons, served by [`Artwork`]. They share one 24-unit grid, a
+/// 2-unit stroke with round ends, and solid fills, after the banner in the app icon.
+fn rail_icon(key: &str) -> Option<&'static [u8]> {
+    macro_rules! icon {
+        ($body:literal) => {
+            concat!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="black" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">"#,
+                $body,
+                "</svg>"
+            )
+            .as_bytes()
+        };
+    }
+    Some(match key {
+        // A hanging banner: a rod with two finials and a pennant ending in a point.
+        "icons/flag.svg" => icon!(r#"<path d="M3 3.5H21" fill="none"/><circle cx="3" cy="3.5" r="0.6"/><circle cx="21" cy="3.5" r="0.6"/><path d="M6 5.5H18V18L12 21L6 18Z" stroke="none"/>"#),
+        // A court: an official's winged hat above a seated figure's shoulders.
+        "icons/court.svg" => icon!(r#"<path d="M2.5 6.5H21.5" fill="none"/><path d="M8 7V4.5Q8 3 9.5 3H14.5Q16 3 16 4.5V7Z" stroke="none"/><circle cx="12" cy="11" r="3" stroke="none"/><path d="M4.5 21.5Q4.5 15.5 12 15.5Q19.5 15.5 19.5 21.5Z" stroke="none"/>"#),
+        // Two figures, linked.
+        "icons/relationships.svg" => icon!(r#"<circle cx="7.5" cy="7" r="3" stroke="none"/><circle cx="16.5" cy="7" r="3" stroke="none"/><path d="M1.5 19.5Q1.5 13 7.5 13Q10.5 13 12 14.6Q13.5 13 16.5 13Q22.5 13 22.5 19.5Z" stroke="none"/>"#),
+        // A walled city gate under a tiered roof.
+        "icons/settlement.svg" => icon!(r#"<path d="M2 9.5L12 4L22 9.5Z"/><path d="M4 11.5H20V21H14.5V16.5Q14.5 14 12 14Q9.5 14 9.5 16.5V21H4Z" stroke="none"/><path d="M2.5 21H21.5" fill="none"/>"#),
+        // An arrow rising out of a tray.
+        "icons/export.svg" => icon!(r#"<path d="M12 3.5V13" fill="none"/><path d="M7.5 8L12 3.5L16.5 8" fill="none"/><path d="M3 13.5H8.5V16.5H15.5V13.5H21V21H3Z" stroke="none"/>"#),
+        _ => return None,
+    })
+}
+
 impl Page {
+    /// Each page's rail title and icon, served by [`rail_icon`].
     const ALL: [(Self, &'static str, &'static str); 5] = [
-        (Self::Identity, "Identity", "◇"),
-        (Self::Officers, "Roster", "♖"),
-        (Self::Relationships, "Relationships", "∞"),
-        (Self::Settlement, "Starting settlement", "⌖"),
-        (Self::Review, "Review & export", "⇧"),
+        (Self::Identity, "Faction", "icons/flag.svg"),
+        (Self::Officers, "Court", "icons/court.svg"),
+        (Self::Relationships, "Relationships", "icons/relationships.svg"),
+        (Self::Settlement, "Settlement", "icons/settlement.svg"),
+        (Self::Review, "Review & export", "icons/export.svg"),
     ];
+
+    /// The page's rail icon; the officer library has none.
+    fn icon(self) -> Option<&'static str> {
+        Self::ALL
+            .iter()
+            .find(|(page, ..)| *page == self)
+            .map(|(.., icon)| *icon)
+    }
 }
 
 /// Catalogs that open in a popup over the character editor.
@@ -488,6 +569,25 @@ struct Editor {
 }
 
 impl Editor {
+    /// A page title led by the page's rail icon. Every page title shares one size and sits
+    /// `gap_3` above the content (a `gap_2` column adds `mb_1` to its title row), so
+    /// switching pages leaves the content in place.
+    fn page_heading(&self, page: Page, text: impl Into<SharedString>) -> Div {
+        let icon_size = px(PAGE_TITLE_SIZE * self.text_size.factor() * 0.75);
+        row_ui()
+            .min_w_0()
+            .items_center()
+            .gap_3()
+            .children(page.icon().map(|icon| {
+                svg()
+                    .path(icon)
+                    .size(icon_size)
+                    .flex_shrink_0()
+                    .text_color(rgb(MUTED))
+            }))
+            .child(self.heading(text, PAGE_TITLE_SIZE))
+    }
+
     fn heading(&self, text: impl Into<SharedString>, size: f32) -> Div {
         self.heading_in(text, size, PAPER)
     }
@@ -1754,8 +1854,7 @@ impl Editor {
                             .child(Input::new(&self.fields[0]).w_full()),
                     )
                     .child(
-                        Button::new("reroll-faction-name")
-                            .outline()
+                        action_button("reroll-faction-name", cx)
                             .compact()
                             .label("Reroll")
                             .tooltip("Randomize faction name")
@@ -1811,7 +1910,7 @@ impl Editor {
                     )
                     .child(
                         div()
-                            .text_size(ui_length(11.))
+                            .text_size(ui_length(TEXT_CAPTION))
                             .text_color(rgb(MUTED))
                             .child("TOTAL WAR · THREE KINGDOMS"),
                     ),
@@ -1829,11 +1928,11 @@ impl Editor {
                             .gap_3()
                             .px_3()
                             .child(
-                                div()
-                                    .w(ui_length(16.))
+                                svg()
+                                    .path(glyph)
+                                    .size(ui_length(16.))
                                     .flex_shrink_0()
-                                    .text_color(rgb(MUTED))
-                                    .child(glyph),
+                                    .text_color(rgb(MUTED)),
                             )
                             .child(title)
                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -1853,7 +1952,7 @@ impl Editor {
                             .items_center()
                             .justify_between()
                             .gap_2()
-                            .text_size(ui_length(12.))
+                            .text_size(ui_length(TEXT_SMALL))
                             .text_color(rgb(colour))
                             .child(
                                 row_ui()
@@ -1910,9 +2009,8 @@ impl Editor {
                             .gap_1()
                             .child(notice("Update is ready to install.", JADE))
                             .child(
-                                Button::new("restart-after-update")
+                                action_button("restart-after-update", cx)
                                     .small()
-                                    .outline()
                                     .label("Quit to install")
                                     .on_click(|_, _, cx| cx.quit()),
                             )
@@ -1933,18 +2031,16 @@ impl Editor {
                         matches!(self.update_status, updater::Status::Error(_)),
                         |status| {
                             status.child(
-                                Button::new("open-releases")
+                                action_button("open-releases", cx)
                                     .small()
-                                    .outline()
                                     .label("Open GitHub releases")
                                     .on_click(|_, _, cx| cx.open_url(updater::RELEASES_URL)),
                             )
                         },
                     )
                     .child(
-                        Button::new("check-for-updates")
+                        action_button("check-for-updates", cx)
                             .small()
-                            .outline()
                             .disabled(matches!(self.update_status, updater::Status::Checking))
                             .label("Check for updates")
                             .on_click(cx.listener(|editor, _, _, cx| editor.check_for_update(cx))),
@@ -2009,19 +2105,19 @@ impl Editor {
     fn identity(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let stacked = window.viewport_size().width < px(920. * self.text_size.factor());
         col().gap_3()
-            .child(self.heading("Faction", 32.))
+            .child(self.page_heading(Page::Identity, "Faction"))
             .child(row_ui().gap_3().items_start().when(stacked, |row| row.flex_col())
                 .child(col().flex_1().min_w_0().gap_3().when(stacked, |col| col.w_full().flex_none())
-                    .child(panel().gap_2().child(self.heading("Campaign rules", 24.))
+                    .child(panel().gap_2().child(self.heading("Campaign rules", SECTION_TITLE_SIZE))
                         .child(self.campaign_selector(window, cx))
                         .child(self.toggle("sect-mode", "Sect Mode", if self.config.variant == Variant::Warlord { "Limit territorial control to one commandery." } else { "Hold one commandery and research paid alternatives to imported building materials." }, self.config.sect_mode,
                             |this, _| this.config.sect_mode = !this.config.sect_mode, cx)))
-                    .child(panel().gap_2().child(self.heading("190 CE playstyle", 24.))
+                    .child(panel().gap_2().child(self.heading("190 CE playstyle", SECTION_TITLE_SIZE))
                         .child(row_ui().gap_2().flex_wrap().children([Variant::Sect, Variant::Cult, Variant::Warlord].map(|variant| {
                             let selected = self.config.variant == variant;
                             control(format!("variant-{}", variant.label()), selected).flex_1().min_w_0().h_auto().px_3().py_1()
                                 .flex_col().items_start().gap_1()
-                                .child(self.heading(variant.label(), 21.))
+                                .child(self.heading(variant.label(), ITEM_TITLE_SIZE))
                                 .on_click(cx.listener(move |this, _, _, cx| { this.select_variant(variant, cx); }))
                                 .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
                                     if matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -2033,7 +2129,7 @@ impl Editor {
                         .when(self.config.variant == Variant::Warlord, |panel| panel.child(self.warlord_picker(cx)))))
                 .child(col().w(relative(0.40)).min_w(px(250.)).flex_shrink_0().gap_3().when(stacked, |col| col.w_full())
                     .child(self.banner(window, cx))
-                    .child(panel().gap_2().child(self.heading("Banner", 24.))
+                    .child(panel().gap_2().child(self.heading("Banner", SECTION_TITLE_SIZE))
                         .child(self.faction_name_field(cx))
                         .child(row_ui().gap_2().child(self.colour_field(0, "Primary colour")).child(self.colour_field(1, "Secondary colour")))
                         .child(row_ui().gap_2().items_center().flex_wrap()
@@ -2047,7 +2143,7 @@ impl Editor {
                                         this.edited(cx);
                                     }))
                             }))))
-                    .child(panel().gap_2().child(self.heading("Settings", 24.))
+                    .child(panel().gap_2().child(self.heading("Settings", SECTION_TITLE_SIZE))
                         .child(self.starting_gold_field()))))
             .into_any_element()
     }
@@ -2071,12 +2167,12 @@ impl Editor {
                 .w_full()
                 .p_3()
                 .gap_1()
-                .child(caption("190 CE · CAMPAIGN PREVIEW").text_color(rgb(0xe9d3a4)))
+                .child(caption("190 CE · CAMPAIGN PREVIEW").text_color(rgb(GOLD)))
                 .child(
                     div()
                         .w_full()
-                        .text_size(ui_length(21.))
-                        .line_height(ui_length(25.))
+                        .text_size(ui_length(ITEM_TITLE_SIZE))
+                        .line_height(ui_length(ITEM_TITLE_SIZE * 1.2))
                         .font_weight(gpui::FontWeight::BOLD)
                         .text_color(rgb(PAPER))
                         .child(title.to_owned()),
@@ -2084,7 +2180,7 @@ impl Editor {
         };
         col()
             .w_full()
-            .rounded(px(8.))
+            .rounded(px(PANEL_RADIUS))
             .overflow_hidden()
             .border_1()
             .border_color(rgb(LINE))
@@ -2159,7 +2255,7 @@ impl Editor {
                     .when(!self.config.founder_pending, |summary| {
                         summary.child(
                             div()
-                                .text_size(ui_length(14.))
+                                .text_size(ui_length(TEXT_BASE))
                                 .child(self.config.founder.name()),
                         )
                     })
@@ -2202,19 +2298,11 @@ impl Editor {
                     .items_center()
                     .gap_2()
                     .flex_shrink_0()
-                    .text_size(ui_length(12.))
+                    .text_size(ui_length(TEXT_SMALL))
                     .text_color(rgb(if enabled { JADE } else { MUTED }))
                     .child(if enabled { "On" } else { "Off" })
                     .child(
-                        row_ui()
-                            .w(px(33.))
-                            .h(px(19.))
-                            .px(px(3.))
-                            .items_center()
-                            .when(enabled, |element| element.justify_end())
-                            .bg(rgb(if enabled { 0x3f7f66 } else { 0x2a3c44 }))
-                            .rounded_full()
-                            .child(dot(if enabled { 0xdff0e6 } else { 0x93a3a5 }, 13.)),
+                        switch(enabled),
                     ),
             )
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -2365,7 +2453,7 @@ impl Editor {
 
         self.close_prompt_open = true;
         let editor = cx.weak_entity();
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, cx| {
             let editor = editor.clone();
             dialog
                 .title("Close TW3K Faction Creator?")
@@ -2374,11 +2462,11 @@ impl Editor {
                 ))
                 .confirm()
                 .button_props(
-                    gpui_component::dialog::DialogButtonProps::default().ok_text("Keep editing"),
+                    dialog_buttons(cx).ok_text("Keep editing"),
                 )
                 .footer(|ok, _, window, cx| {
                     vec![
-                        Button::new("discard-and-close")
+                        action_button("discard-and-close", cx)
                             .label("Close without saving")
                             .on_click(|_, window, _| window.remove_window())
                             .into_any_element(),
@@ -2469,7 +2557,7 @@ impl Editor {
                     } else if self.page == Page::Library {
                         "← Officer Library"
                     } else {
-                        "← Roster"
+                        "← Court"
                     })
                     .on_click(cx.listener(|s, _, window, cx| {
                         if s.founder_draft.is_some() {
@@ -2531,12 +2619,12 @@ impl Editor {
                     // focus border would make a cancelled class look chosen. Only the
                     // character's actual class is highlighted.
                     .focus(move |style| {
-                        style.border_color(rgb(if selected { 0x806742 } else { LINE }))
+                        style.border_color(rgb(if selected { SELECTED_LINE } else { LINE }))
                     })
                     .h(ui_length(22.))
                     .px_2()
                     .gap_1()
-                    .text_size(ui_length(11.))
+                    .text_size(ui_length(TEXT_CAPTION))
                     .child(dot(tone, 7.))
                     .child(name)
                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -2545,7 +2633,7 @@ impl Editor {
                         }
                         // Changing class drops equipment the new class can't use, so ask first.
                         let editor = cx.weak_entity();
-                        window.open_dialog(cx, move |dialog, _, _| {
+                        window.open_dialog(cx, move |dialog, _, cx| {
                             let editor = editor.clone();
                             dialog
                                 .title("Change class?")
@@ -2555,7 +2643,7 @@ impl Editor {
                                 ))
                                 .confirm()
                                 .button_props(
-                                    gpui_component::dialog::DialogButtonProps::default()
+                                    dialog_buttons(cx)
                                         .ok_text("Proceed")
                                         .cancel_text("Cancel"),
                                 )
@@ -2977,7 +3065,7 @@ impl Editor {
                     .flex_shrink_0()
                     .p_3()
                     .gap_1()
-                    .child(self.heading(item.label.clone(), 23.))
+                    .child(self.heading(item.label.clone(), ITEM_TITLE_SIZE))
                     .child(
                         caption(format!("{gender} · {status}")).text_color(rgb(if selected {
                             GOLD
@@ -3049,7 +3137,6 @@ impl Editor {
         panel()
             .flex_1()
             .min_h_0()
-            .p_3()
             .gap_2()
             .child(Input::new(&self.pack_search).w_full())
             .child(self.pagination(Catalog::Workshop, page, cx))
@@ -3394,14 +3481,13 @@ impl Editor {
             .gap_2()
             .child(
                 panel()
-                    .p_2()
-                    .gap_1()
+                    .gap_2()
                     .child(
                         row_ui()
                             .justify_between()
                             .items_center()
                             .gap_3()
-                            .child(self.heading("Starting traits", 20.))
+                            .child(self.heading("Starting traits", SECTION_TITLE_SIZE))
                             .child(caption(format!("{} / 3 selected", chosen.len()))),
                     )
                     .child(body("Choose up to three traits, including one physical trait. Leave empty to keep the campaign defaults."))
@@ -3464,7 +3550,8 @@ impl Editor {
             })
             .child(
                 Button::new("toggle-trait")
-                    .when(selected, |button| button.outline())
+                    .when(selected, |button| button.custom(secondary_button(cx)))
+                    .when(!selected, |button| button.primary())
                     .disabled(!selected && !can_add)
                     .label(if selected {
                         format!("Remove {}", item.title)
@@ -3758,7 +3845,7 @@ impl Editor {
                 .absolute()
                 .inset_0()
                 .occlude()
-                .bg(rgba(0x000000c0))
+                .bg(rgba(SCRIM))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -3768,7 +3855,7 @@ impl Editor {
                         .p_5()
                         .gap_3()
                         .items_center()
-                        .child(self.heading(self.busy_title(), 24.))
+                        .child(self.heading(self.busy_title(), SECTION_TITLE_SIZE))
                         .child(body(message).text_center().text_color(rgb(PAPER)))
                         .child(
                             div()
@@ -4189,7 +4276,7 @@ impl Editor {
         let question =
             format!("Save the {title} changes before closing? Don't save discards them.");
         let editor = cx.weak_entity();
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, cx| {
             let save = editor.clone();
             let skip = editor.clone();
             dialog
@@ -4197,7 +4284,7 @@ impl Editor {
                 .child(body(question.clone()))
                 .overlay_closable(false)
                 .button_props(
-                    gpui_component::dialog::DialogButtonProps::default()
+                    dialog_buttons(cx)
                         .ok_text("Save")
                         .cancel_text("Cancel"),
                 )
@@ -4205,7 +4292,7 @@ impl Editor {
                     let skip = skip.clone();
                     vec![
                         cancel(window, cx),
-                        Button::new("popup-dont-save")
+                        action_button("popup-dont-save", cx)
                             .label("Don't save")
                             .on_click(move |_, window, cx| {
                                 window.close_dialog(cx);
@@ -4388,7 +4475,7 @@ impl Editor {
             .absolute()
             .inset_0()
             .occlude()
-            .bg(rgba(0x000000b0))
+            .bg(rgba(SCRIM))
             .flex()
             .items_center()
             .justify_center()
@@ -4445,7 +4532,7 @@ impl Editor {
                     .bg(rgb(INK))
                     .border_1()
                     .border_color(rgb(LINE))
-                    .rounded(px(8.))
+                    .rounded(px(PANEL_RADIUS))
                     .shadow_lg()
                     // Clicks inside the panel don't reach the backdrop, which closes it.
                     .on_click(|_, _, cx| cx.stop_propagation())
@@ -4458,7 +4545,7 @@ impl Editor {
                                     .gap_3()
                                     .items_baseline()
                                     .min_w_0()
-                                    .child(self.heading(title, 24.))
+                                    .child(self.heading(title, SECTION_TITLE_SIZE))
                                     .when(kind == Popup::Military, |title| {
                                         title.child(caption(
                                             "Stats may differ in game because of buffs and \
@@ -4777,7 +4864,7 @@ impl Editor {
             .w(px(width))
             .h(px(height))
             .flex_shrink_0()
-            .bg(rgb(0x13222a));
+            .bg(rgb(CARD));
         if let Some(art) = self.campaign_map_art() {
             map = map.child(
                 img(art)
@@ -4857,7 +4944,7 @@ impl Editor {
                             .border(self.map_px(1.))
                             .border_color(rgb(secondary))
                             .bg(rgb(primary))
-                            .text_size(ui_length(14. * self.marker_scale()))
+                            .text_size(ui_length(TEXT_BASE * self.marker_scale()))
                             .child(match face {
                                 Some(face) => img(face.clone())
                                     .size_full()
@@ -4896,15 +4983,23 @@ impl Editor {
         if let Some(site) = site {
             map = map.child(self.site_marker(site, width, height, true, cx));
         }
-        // The map and results share the space below the toolbar.
+        // The map and results share the space below the title row, which also
+        // holds the map's filters and zoom to save height.
         col().flex_1().min_h_0()
-            .gap_2()
+            .gap_3()
             .child(
                 row_ui()
                     .gap_3()
                     .items_center()
                     .justify_between()
+                    .child(self.page_heading(Page::Settlement, "Settlement"))
                     .child(
+                        row_ui()
+                            .gap_3()
+                            .items_center()
+                            .flex_wrap()
+                            .justify_end()
+                            .child(
                         row_ui().gap_2().items_center().children(
                             ["All", "Unoccupied", "Han Empire"]
                                 .into_iter()
@@ -4944,6 +5039,7 @@ impl Editor {
                                 |this, _, _, cx| this.zoom_map(this.zoom + 0.25, None, cx),
                             ))),
                     ),
+                    ),
             )
             .child(
                 row_ui()
@@ -4971,7 +5067,7 @@ impl Editor {
                                     .w_full()
 
                                     .occlude()
-                                    .rounded(px(6.))
+                                    .rounded(px(PANEL_RADIUS))
                                     .border_1()
                                     .border_color(rgb(LINE))
                                     .child(
@@ -5097,12 +5193,11 @@ impl Editor {
                             .child(self.search_box())
                             .child(
                                 panel()
-                                    .p_3()
-                                    .gap_1()
-                                    .child(caption("Selected settlement"))
+                                    .gap_2()
+                                    .child(caption("SELECTED SETTLEMENT"))
                                     .child(self.heading(
                                         site.map_or("Choose a start", |site| &site.name).to_owned(),
-                                        31.,
+                                        SECTION_TITLE_SIZE,
                                     ))
                                     .when_some(site, |panel, site| {
                                         panel.child(body(format!(
@@ -5141,7 +5236,7 @@ impl Editor {
                                                 .child(site.name.clone())
                                                 .child(
                                                     div()
-                                                        .text_size(ui_length(11.))
+                                                        .text_size(ui_length(TEXT_CAPTION))
                                                         .text_color(rgb(MUTED))
                                                         .child(site.owner_label()),
                                                 ),
@@ -5183,7 +5278,7 @@ impl Editor {
             .whitespace_nowrap()
             .bg(rgb(INK))
             .px(self.map_px(padding_at_fit))
-            .text_size(ui_length(11. * self.marker_scale()))
+            .text_size(ui_length(TEXT_CAPTION * self.marker_scale()))
             .line_height(relative(1.35))
     }
 
@@ -5256,26 +5351,28 @@ impl Editor {
             .unwrap_or(&CLASSES[0]);
         let stacked = window.viewport_size().width < px(850. * self.text_size.factor());
         col().gap_3()
-            .child(self.heading("Review & export", 32.))
+            .child(self.page_heading(Page::Review, "Review & export"))
             .child(row_ui().gap_3().items_start().when(stacked, |row| row.flex_col())
-                    .child(panel().flex_1().min_w_0().when(stacked, |p| p.flex_none().w_full()).gap_1()
-                        .child(self.heading("Campaign", 23.))
+                    .child(panel().flex_1().min_w_0().when(stacked, |p| p.flex_none().w_full()).gap_2()
+                        .child(self.heading("Campaign", SECTION_TITLE_SIZE))
+                        .child(col()
                         .child(summary_line("Campaign base", Campaign::of(&self.config).label().into()))
                         .child(summary_line("Faction", self.config.sect_name.clone()))
                         .child(summary_line("Founder", if self.config.founder_pending { "Empty seat".into() } else { format!("{} · {} · Age {}", self.config.founder.name(), class.1, self.config.founder_age()) }))
                         .child(summary_line("Settlement", site.map_or_else(|| "Choose a starting settlement".into(), |site| format!("{} · {}", site.name, site.owner_label()))))
                         .when_some(self.config.warlord(), |panel, entry| panel.child(summary_line("Playstyle", format!("{} · {}", entry.name, entry.focus))))
                         .child(summary_line("Victory", self.config.variant.objective().to_owned()))
-                        .child(summary_line("Territory", if self.config.sect_mode { "One commandery" } else { "Unlimited" }.into())))
-                    .child(panel().flex_1().min_w_0().when(stacked, |p| p.flex_none().w_full()).gap_1()
-                        .child(self.heading("Pack settings", 23.))
+                        .child(summary_line("Territory", if self.config.sect_mode { "One commandery" } else { "Unlimited" }.into()))))
+                    .child(panel().flex_1().min_w_0().when(stacked, |p| p.flex_none().w_full()).gap_2()
+                        .child(self.heading("Pack settings", SECTION_TITLE_SIZE))
                         .child(col().gap_2().child(caption("Output folder"))
                             .child(row_ui().gap_2().items_center()
-                                .child(div().flex_1().min_w_0().text_size(ui_length(12.)).text_color(rgb(MUTED)).child(self.output.display().to_string()))
+                                .child(div().flex_1().min_w_0().text_size(ui_length(TEXT_SMALL)).text_color(rgb(MUTED)).child(self.output.display().to_string()))
                                 .child(control("output-folder", false).flex_shrink_0().child("Change…")
                                     .on_click(cx.listener(|this, _, window, cx| this.pick_output_folder(window, cx))))))
-                        .child(summary_line("Filename", self.config.filename()))
-                        .children(portrait_packs.into_iter().map(|name| summary_line("Portrait dependency", name.to_owned())))
+                        .child(col()
+                            .child(summary_line("Filename", self.config.filename()))
+                            .children(portrait_packs.into_iter().map(|name| summary_line("Portrait dependency", name.to_owned()))))
                         .when(self.config.trom_compat, |element| element.child(body("Enable the exported pack above both TROM parts in your mod manager.")))
                         .when(self.config.expanded_compat, |element| element.child(body("Enable the exported pack above 190 Expanded’s Extra Regions and Factions & Characters.")))
                         .when_some(self.exported.as_ref(), |element, path| {
@@ -5378,7 +5475,7 @@ impl Editor {
             && !self.exporting;
         row_ui()
             .flex_shrink_0()
-            .min_h(px(48.))
+            .min_h(ui_length(48.))
             .px(px(PAGE_PAD))
             .py_2()
             .bg(rgb(RAIL))
@@ -5390,7 +5487,7 @@ impl Editor {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(ui_length(12.))
+                    .text_size(ui_length(TEXT_SMALL))
                     .text_color(rgb(tone))
                     .child(message),
             )
@@ -5419,13 +5516,13 @@ impl Editor {
                     MUTED
                 }))
                 .child(match self.page {
-                    Page::Identity => "Roster →",
+                    Page::Identity => "Court →",
                     Page::Officers | Page::Library if self.previewing_historical() => {
                         "Back to list"
                     }
                     Page::Officers if self.founder_draft.is_some() => "Choose founder",
                     Page::Officers if self.court_view.founder_origin().is_some() => "Cancel",
-                    Page::Officers if self.character_read_only() => "Back to roster",
+                    Page::Officers if self.character_read_only() => "Back to court",
                     Page::Officers if self.roster_edit => "Save officer",
                     Page::Officers if self.officer_editor.is_some() => "Done editing officer",
                     Page::Officers | Page::Library
@@ -5434,14 +5531,14 @@ impl Editor {
                     {
                         "Back to library"
                     }
-                    Page::Officers if self.court_view != CourtView::Roster => "Back to roster",
+                    Page::Officers if self.court_view != CourtView::Roster => "Back to court",
                     Page::Officers => "Set relationships →",
                     Page::Relationships => "Choose settlement →",
                     Page::Settlement => "Review pack →",
                     Page::Review if self.exporting => "Building pack…",
                     Page::Review => "Export mod pack ↗",
                     Page::Library if self.officer_editor.is_some() => "Done editing officer",
-                    Page::Library => "Roster →",
+                    Page::Library => "Court →",
                 })
                 .on_click(cx.listener(
                     move |this, _, window, cx| match this.page {
@@ -5558,7 +5655,7 @@ impl Render for Editor {
             .bg(rgb(INK))
             .text_color(rgb(PAPER))
             .font_family("DM Sans")
-            .text_size(ui_length(14.))
+            .text_size(ui_length(TEXT_BASE))
             .child(self.rail(cx))
             .child(
                 col()
@@ -5570,6 +5667,7 @@ impl Render for Editor {
                             .h(ui_length(44.))
                             .flex_shrink_0()
                             .px(px(PAGE_PAD))
+                            .bg(rgb(RAIL))
                             .items_center()
                             .justify_between()
                             .border_b_1()
@@ -5615,7 +5713,7 @@ impl Render for Editor {
                             .flex_1()
                             .min_h_0()
                             .px(px(PAGE_PAD))
-                            .py_2()
+                            .py_3()
                             .child(content)
                             .into_any_element()
                     } else if self.in_character_catalog() {
@@ -6019,35 +6117,54 @@ mod map_layout_tests {
         }
     }
 }
+/// The corner radius of every surface: panels, popups, tooltips and the map frame.
+/// Controls and tiles use 5px and badges 4px.
+const PANEL_RADIUS: f32 = 7.;
+
+/// A card-coloured panel. Every panel keeps this `p_3` padding and puts `gap_2` between
+/// its title and content; a title and the caption under it sit together with `gap_1`.
+/// Panels on a page sit `gap_3` apart. Tiles with their own layout use `p_0`.
 fn panel() -> Div {
     col()
         .p_3()
         .bg(rgb(CARD))
         .border_1()
         .border_color(rgb(LINE))
-        .rounded(px(7.))
+        .rounded(px(PANEL_RADIUS))
 }
 fn body(text: impl Into<SharedString>) -> Div {
     div()
         .font_weight(gpui::FontWeight::NORMAL)
-        .text_size(ui_length(13.))
+        .text_size(ui_length(TEXT_BODY))
         .text_color(rgb(MUTED))
         .child(text.into())
 }
 fn caption(text: impl Into<SharedString>) -> Div {
     div()
-        .text_size(ui_length(11.))
+        .text_size(ui_length(TEXT_CAPTION))
         .font_weight(gpui::FontWeight::SEMIBOLD)
         .text_color(rgb(MUTED))
         .child(text.into())
 }
 fn notice(text: impl Into<SharedString>, tone: u32) -> Div {
     panel()
-        .p_3()
-        .text_size(ui_length(13.))
+        .text_size(ui_length(TEXT_BODY))
         .text_color(rgb(tone))
         .child(text.into())
 }
+/// A sliding on/off switch.
+fn switch(on: bool) -> Div {
+    row_ui()
+        .w(px(33.))
+        .h(px(19.))
+        .px(px(3.))
+        .items_center()
+        .when(on, |element| element.justify_end())
+        .bg(rgb(if on { SWITCH_ON } else { LINE }))
+        .rounded_full()
+        .child(dot(if on { PAPER } else { MUTED }, 13.))
+}
+
 fn dot(tone: u32, size: f32) -> Div {
     div()
         .size(px(size))
@@ -6079,7 +6196,7 @@ fn summary_line(label: &'static str, value: String) -> Div {
             div()
                 .flex_1()
                 .min_w_0()
-                .text_size(ui_length(13.))
+                .text_size(ui_length(TEXT_BODY))
                 .child(value),
         )
 }
@@ -6098,6 +6215,16 @@ fn primary_button(cx: &App) -> ButtonCustomVariant {
 }
 
 /// Page actions beside a heading or under a form; the footer keeps the gold.
+///
+/// Buttons take one of three roles, so every button in the app reads the same way:
+/// - Primary (`.primary()` or [`primary_button`]): gold, the one action that commits a
+///   choice, such as "Use …", "Equip", "Add …" or a dialog's OK.
+/// - Secondary ([`action_button`], this variant): every other action, in the card colours
+///   and border of the app's own [`control`] buttons. Dialog Cancel uses it too, through
+///   [`dialog_buttons`].
+/// - Ghost: an inline link-like reset such as "Reset filters".
+///
+/// `.outline()` is kept for selectable tiles and the page buttons, which show a selected state.
 fn secondary_button(cx: &App) -> ButtonCustomVariant {
     ButtonCustomVariant::new(cx)
         .color(rgb(CARD).into())
@@ -6105,6 +6232,17 @@ fn secondary_button(cx: &App) -> ButtonCustomVariant {
         .foreground(rgb(PAPER).into())
         .hover(rgb(LIFT).into())
         .active(rgb(INK).into())
+}
+
+/// A secondary action button; see [`secondary_button`].
+fn action_button(id: impl Into<gpui::ElementId>, cx: &App) -> Button {
+    Button::new(id).custom(secondary_button(cx))
+}
+
+/// Dialog buttons whose Cancel matches the app's secondary buttons.
+fn dialog_buttons(cx: &App) -> gpui_component::dialog::DialogButtonProps {
+    gpui_component::dialog::DialogButtonProps::default()
+        .cancel_variant(gpui_component::button::ButtonVariant::Custom(secondary_button(cx)))
 }
 
 fn control_style(id: impl Into<SharedString>, selected: bool, primary: bool) -> Stateful<Div> {
@@ -6118,17 +6256,17 @@ fn control_style(id: impl Into<SharedString>, selected: bool, primary: bool) -> 
         .px_3()
         .rounded(px(5.))
         .border_1()
-        .border_color(rgb(if selected { 0x806742 } else { LINE }))
-        .bg(rgb(if selected { 0x343122 } else { CARD }))
+        .border_color(rgb(if selected { SELECTED_LINE } else { LINE }))
+        .bg(rgb(if selected { SELECTED_FILL } else { CARD }))
         .text_color(rgb(if selected { GOLD } else { PAPER }))
         .font_weight(gpui::FontWeight::SEMIBOLD)
-        .text_size(ui_length(13.))
+        .text_size(ui_length(TEXT_BODY))
         .cursor_pointer()
         .hover(move |style| {
             if primary {
                 style.bg(rgb(GOLD_HOVER)).border_color(rgb(PAPER))
             } else {
-                style.bg(rgb(LIFT)).border_color(rgb(0x5a707a))
+                style.bg(rgb(LIFT)).border_color(rgb(HOVER_LINE))
             }
         })
         .focus(|style| style.border_color(rgb(GOLD)))

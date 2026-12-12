@@ -1,6 +1,5 @@
 use super::*;
 use crate::relationships::{Person, Relationship, Roster, Tie};
-use gpui_component::button::ButtonVariants as _;
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -90,7 +89,7 @@ impl Editor {
         let page_view = self
             .catalog_column()
             .gap_3()
-            .child(self.heading("Relationships", 32.));
+            .child(self.page_heading(Page::Relationships, "Relationships"));
         if self.library.is_none() {
             return page_view.child(self.game_notice(cx)).into_any_element();
         }
@@ -124,7 +123,7 @@ impl Editor {
             people.push((
                 p.clone(),
                 self.person_name(&p, roster),
-                "Roster officer".into(),
+                "Court officer".into(),
             ));
         }
         let start = people.len();
@@ -158,7 +157,7 @@ impl Editor {
                 || desc.to_lowercase().contains(&query)
         });
         let page = self.catalog_page(Catalog::Characters, people.len());
-        let mut editor = panel().gap_3().child(caption("New relationship")).child(
+        let mut editor = panel().gap_2().child(caption("NEW RELATIONSHIP")).child(
             row_ui().gap_2().flex_wrap().children(
                 [
                     (Tie::Spouse, "Spouse"),
@@ -306,11 +305,10 @@ impl Editor {
             )
             .child(
                 panel()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .p_3()
-                    .gap_2()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .gap_2()
                     .child(caption(if state.side == 0 {
                         "Choose the first character"
                     } else {

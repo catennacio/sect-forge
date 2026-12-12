@@ -10,7 +10,7 @@ use gpui::prelude::*;
 use gpui_component::{Disableable as _, Sizable as _};
 
 use super::{
-    Button, Context, CourtView, Div, Editor, GOLD, Gender, SharedString, Stateful, body, caption,
+    Context, CourtView, Div, Editor, GOLD, Gender, SharedString, Stateful, body, caption,
     col, name_generator, officer_library::OfficerSort, panel, px, rgb, row_ui, ui_length,
 };
 use crate::{
@@ -222,7 +222,7 @@ impl Editor {
     /// them from it.
     fn historical_action(&self, key: &str, name: &str, cx: &mut Context<Self>) -> AnyElement {
         let (template, name) = (key.to_owned(), name.to_owned());
-        let button = Button::new(SharedString::from(format!("recruit-{key}")))
+        let button = super::action_button(SharedString::from(format!("recruit-{key}")), cx)
             .small()
             .compact()
             .tooltip(key.to_owned());

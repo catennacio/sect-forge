@@ -59,7 +59,7 @@ pub(super) fn item_badge(
 }
 
 /// The game's gold for legendary characters' names.
-const LEGENDARY_GOLD: u32 = 0xd2ab55;
+
 
 /// Height of the "ATTRIBUTES" and "TRAITS:" title rows, so they line up side by side.
 const TITLE_HEIGHT: f32 = 24.;
@@ -232,7 +232,7 @@ impl Editor {
                                     .id("sheet-class")
                                     .child(
                                         caption(role.to_uppercase())
-                                            .text_size(ui_length(12.))
+                                            .text_size(ui_length(super::TEXT_SMALL))
                                             .text_color(rgb(PAPER)),
                                     )
                                     // Edit mode has the class buttons to hover instead.
@@ -269,13 +269,13 @@ impl Editor {
                             .child(self.heading_in(
                                 name.to_uppercase(),
                                 28.,
-                                if legendary { LEGENDARY_GOLD } else { PAPER },
+                                if legendary { super::LEGENDARY_GOLD } else { PAPER },
                             ))
                             .child(
                                 control("edit-details", false)
                                     .h(ui_length(22.))
                                     .px_2()
-                                    .text_size(ui_length(11.))
+                                    .text_size(ui_length(super::TEXT_CAPTION))
                                     .child("Info")
                                     .when(read_only, |button| button.invisible())
                                     .on_click(cx.listener(|this, _, window, cx| {
@@ -296,7 +296,7 @@ impl Editor {
                                             || "CLASS DEFAULT BACKGROUND".to_owned(),
                                             |title| title.to_uppercase(),
                                         ))
-                                        .text_size(ui_length(13.))
+                                        .text_size(ui_length(super::TEXT_BODY))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(rgb(PAPER)),
                                     )
@@ -314,7 +314,7 @@ impl Editor {
                                 control("edit-career", false)
                                     .h(ui_length(22.))
                                     .px_2()
-                                    .text_size(ui_length(11.))
+                                    .text_size(ui_length(super::TEXT_CAPTION))
                                     .child("Edit")
                                     .when(read_only, |button| button.invisible())
                                     .on_click(cx.listener(|this, _, window, cx| {
@@ -402,19 +402,11 @@ impl Editor {
             "Marks {who} as unique and boosts their default primary attribute. The game \
              grants the Legendary badge at a current attribute of 100 or more."
         );
-        // The same sliding switch the Personal details form used, without its labels.
-        row_ui()
+        // The app's sliding switch, without the On/Off label.
+        super::switch(legendary)
             .id("legendary-toggle")
             .flex_shrink_0()
-            .w(px(33.))
-            .h(px(19.))
-            .px(px(3.))
-            .items_center()
             .cursor_pointer()
-            .when(legendary, |switch| switch.justify_end())
-            .bg(rgb(if legendary { 0x3f7f66 } else { 0x2a3c44 }))
-            .rounded_full()
-            .child(dot(if legendary { 0xdff0e6 } else { 0x93a3a5 }, 13.))
             .on_click(cx.listener(|this, _, _, cx| {
                 if this.character_read_only() {
                     return;
@@ -478,14 +470,14 @@ impl Editor {
                     .child(
                         caption(super::equipment_picker::slot_title(slot).to_uppercase())
                             .pt_1()
-                            .text_size(ui_length(9.))
+                            .text_size(ui_length(super::TEXT_TINY))
                             .text_color(rgb(PAPER)),
                     )
                     .child(
                         caption(name)
                             .max_w_full()
                             .truncate()
-                            .text_size(ui_length(10.)),
+                            .text_size(ui_length(super::TEXT_TINY)),
                     )
                     .when_some(key.filter(|_| item.is_some()), |button, key| {
                         let card = super::equipment_picker::EquipmentTooltip::new(
@@ -538,7 +530,7 @@ impl Editor {
             .child(
                 row_ui().h(ui_length(TITLE_HEIGHT)).items_center().child(
                     caption("EQUIPMENT:")
-                        .text_size(ui_length(12.))
+                        .text_size(ui_length(super::TEXT_SMALL))
                         .text_color(rgb(PAPER)),
                 ),
             )
@@ -571,7 +563,7 @@ impl Editor {
                     .child(
                         body(name.to_uppercase())
                             .min_w_0()
-                            .text_size(ui_length(12.))
+                            .text_size(ui_length(super::TEXT_SMALL))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(if item.is_some() { PAPER } else { MUTED }))
                             .truncate(),
@@ -611,7 +603,7 @@ impl Editor {
                 control(format!("attributes-{label}"), self.attribute_mode == mode)
                     .h(ui_length(22.))
                     .px_2()
-                    .text_size(ui_length(11.))
+                    .text_size(ui_length(super::TEXT_CAPTION))
                     .child(label)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.attribute_mode = mode;
@@ -627,7 +619,7 @@ impl Editor {
                 .px_2()
                 .ml_1()
                 .rounded_full()
-                .text_size(ui_length(11.))
+                .text_size(ui_length(super::TEXT_CAPTION))
                 .child("Lv10")
                 .tooltip(|window, cx| {
                     gpui_component::tooltip::Tooltip::new(
@@ -656,8 +648,8 @@ impl Editor {
             .flex_wrap()
             .gap_2()
             .child(
-                caption("ATTRIBUTES")
-                    .text_size(ui_length(12.))
+                caption("ATTRIBUTES:")
+                    .text_size(ui_length(super::TEXT_SMALL))
                     .text_color(rgb(PAPER)),
             )
             .when_some(preview.as_ref().ok(), |row, stats| {
@@ -753,7 +745,7 @@ impl Editor {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .text_size(ui_length(14.))
+                        .text_size(ui_length(super::TEXT_BASE))
                         .text_color(rgb(0xffffff))
                         .child(GLYPHS[i]),
                 )
@@ -763,7 +755,7 @@ impl Editor {
                         .min_w_0()
                         .child(
                             caption(label)
-                                .text_size(ui_length(11.))
+                                .text_size(ui_length(super::TEXT_CAPTION))
                                 .line_height(ui_length(14.))
                                 .text_color(rgb(PAPER)),
                         )
@@ -820,7 +812,7 @@ impl Editor {
                             column.when_some(defaults.as_ref(), |column, d| {
                                 column.child(
                                     caption(format!("Class default {}", d[i]))
-                                        .text_size(ui_length(10.))
+                                        .text_size(ui_length(super::TEXT_TINY))
                                         .when(read_only, |text| text.invisible()),
                                 )
                             })
@@ -931,8 +923,7 @@ impl Editor {
         let value = self.attribute_value(i, current, cx);
         let step = |delta: i64, label: &'static str| {
             let next = next_base(current, delta);
-            Button::new(SharedString::from(format!("base-{i}-{delta}")))
-                .outline()
+            super::action_button(SharedString::from(format!("base-{i}-{delta}")), cx)
                 .small()
                 .w(ui_length(24.))
                 .h(ui_length(24.))
@@ -1047,8 +1038,7 @@ impl Editor {
                 .child(Input::new(&inputs[i]).small())
                 .into_any_element();
         }
-        Button::new(SharedString::from(format!("attribute-value-{i}")))
-            .outline()
+        super::action_button(SharedString::from(format!("attribute-value-{i}")), cx)
             .small()
             .w(ui_length(40.))
             .h(ui_length(24.))
@@ -1120,7 +1110,7 @@ impl Editor {
                     .gap_2()
                     .child(
                         caption("TRAITS:")
-                            .text_size(ui_length(12.))
+                            .text_size(ui_length(super::TEXT_SMALL))
                             .text_color(rgb(PAPER)),
                     )
                     .when(editable, |title| {
@@ -1128,7 +1118,7 @@ impl Editor {
                             control("edit-traits", false)
                                 .h(ui_length(22.))
                                 .px_2()
-                                .text_size(ui_length(11.))
+                                .text_size(ui_length(super::TEXT_CAPTION))
                                 .child("Edit")
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.open_popup(super::Popup::Traits, window, cx)
@@ -1160,7 +1150,7 @@ impl Editor {
                     .child(
                         body(title.to_uppercase())
                             .min_w_0()
-                            .text_size(ui_length(12.))
+                            .text_size(ui_length(super::TEXT_SMALL))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(PAPER))
                             .truncate(),

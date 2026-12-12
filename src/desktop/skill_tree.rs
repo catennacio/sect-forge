@@ -21,10 +21,7 @@ use crate::{
 const NODE: f32 = 58.;
 const ROW_GAP: f32 = 24.;
 const IDLE_LINK: u32 = 0x52646b;
-const DESCRIPTION: u32 = 0xc8a85a;
-/// The game's ability card shows gains in green and losses in red.
-const GAIN: u32 = 0x5fcf4a;
-const LOSS: u32 = 0xd05a4e;
+use super::{FLAVOUR as DESCRIPTION, GAIN, LOSS};
 
 /// The tabs under the attributes on the character sheet.
 /// Where a skill tree is drawn: on the character sheet, in the skill picker (showing the
@@ -142,7 +139,7 @@ impl Editor {
                 })
                 .child(
                     div()
-                        .text_size(ui_length(13.))
+                        .text_size(ui_length(super::TEXT_BODY))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(rgb(if active { GOLD } else { super::MUTED }))
                         .child(title.to_uppercase()),
@@ -620,7 +617,7 @@ pub(super) fn skill_details(
                             .gap_1()
                             .child(
                                 super::body(skill.title.to_uppercase())
-                                    .text_size(ui_length(16.))
+                                    .text_size(ui_length(super::TEXT_NAME))
                                     .font_weight(gpui::FontWeight::BOLD)
                                     .text_color(rgb(PAPER)),
                             )
