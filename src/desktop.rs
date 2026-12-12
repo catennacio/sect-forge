@@ -524,6 +524,8 @@ struct Editor {
     workshop_scroll: ScrollHandle,
     scale_factor: f32,
     app_icon: Option<Arc<RenderImage>>,
+    /// The founder's flag is held in front of the portrait while the mouse is down on it.
+    flag_raised: bool,
     zoom: f32,
     map_scroll: ScrollHandle,
     map_view_size: gpui::Size<Pixels>,
@@ -853,6 +855,7 @@ impl Editor {
             workshop_scroll: ScrollHandle::new(),
             scale_factor: window.scale_factor(),
             app_icon: None,
+            flag_raised: false,
             zoom: 1.,
             map_scroll: ScrollHandle::new(),
             map_view_size: size(px(0.), px(0.)),
@@ -2213,8 +2216,19 @@ impl Editor {
                         )
                     })
                     .when(founder_present, |element| {
+                        let flag = || {
+                            icon_banner(primary, secondary, self.config.sect_name.trim())
+                                .absolute()
+                                .inset_0()
+                                .size_full()
+                        };
+                        let lower = |this: &mut Self, cx: &mut Context<Self>| {
+                            if std::mem::take(&mut this.flag_raised) {
+                                cx.notify();
+                            }
+                        };
                         element
-                            .child(icon_banner(primary, secondary, self.config.sect_name.trim()).absolute().inset_0().size_full())
+                            .when(!self.flag_raised, |element| element.child(flag()))
                             .when_some(self.selected_art(), |element, art| {
                                 element.child(
                                     img(art)
@@ -2226,6 +2240,22 @@ impl Editor {
                                         .object_fit(ObjectFit::Contain),
                                 )
                             })
+                            .when(self.flag_raised, |element| element.child(flag()))
+                            .on_mouse_down(
+                                gpui::MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    this.flag_raised = true;
+                                    cx.notify();
+                                }),
+                            )
+                            .on_mouse_up(
+                                gpui::MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| lower(this, cx)),
+                            )
+                            .on_mouse_up_out(
+                                gpui::MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| lower(this, cx)),
+                            )
                     })
                     .when(!founder_present, |art| {
                         art.child(title_block().bg(linear_gradient(
@@ -5961,16 +5991,17 @@ fn icon_banner(primary: u32, secondary: u32, name: &str) -> gpui::Canvas<()> {
                     .iter()
                     .map(|word| f32::from(shape(word, REFERENCE).width))
                     .fold(1., f32::max);
-                let font_size = (width / widest * REFERENCE)
-                    .min(height / (words.len() as f32 * LEADING))
-                    .min(half * 0.5);
+                // Each word takes an equal share of the cloth's height, centred in it, so
+                // a short name spreads down the flag rather than bunching at the top.
+                let slot = height / words.len() as f32;
+                let font_size = (width / widest * REFERENCE).min(slot / LEADING);
                 let line_height = font_size * LEADING;
-                let mut y = top + inner + (shoulder - top) * 0.06;
-                for word in &words {
+                let first = top + inner + (shoulder - top - inner * 2. - height) / 2.;
+                for (index, word) in words.iter().enumerate() {
                     let line = shape(word, font_size);
                     let x = cx - f32::from(line.width) / 2.;
+                    let y = first + slot * (index as f32 + 0.5) - line_height / 2.;
                     line.paint(at(x, y), px(line_height), window, app).ok();
-                    y += line_height;
                 }
             }
             window.paint_quad(
