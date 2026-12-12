@@ -398,7 +398,7 @@ pub fn build(game: &Game, config: Config, output: &Path, report: impl Fn(&str)) 
     report("Verifying the mod pack");
     fs::create_dir_all(output)?;
     let stage = tempfile::Builder::new()
-        .prefix(".sectforge-")
+        .prefix(".tw3kfc-")
         .tempdir_in(output)?;
     let staged = stage.path().join(&filename);
     game::save(&mut pack, &staged)?;
@@ -1311,7 +1311,7 @@ fn scripts(
     add(
         pack,
         &format!("script/campaign/three_kingdoms_early/factions/{key}/{key}_start.lua"),
-        b"-- Campaign initialization is registered by the Sect Forge campaign rules.\n",
+        b"-- Campaign initialization is registered by the TW3K Faction Creator campaign rules.\n",
     )?;
     let traits_for = |character: &CharacterBuild| {
         character

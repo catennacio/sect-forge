@@ -38,21 +38,22 @@ mod macos;
 #[cfg(target_os = "macos")]
 pub(super) use macos::stage;
 
-pub(super) const RELEASES_URL: &str = "https://github.com/Borderliner/sect-forge/releases/latest";
-const MANIFEST_URL: &str =
-    "https://github.com/Borderliner/sect-forge/releases/latest/download/sect-forge-update.json";
-const API_URL: &str = "https://api.github.com/repos/Borderliner/sect-forge/releases/latest";
+pub(super) const RELEASES_URL: &str =
+    "https://github.com/catennacio/tw3k-faction-creator/releases/latest";
+const MANIFEST_URL: &str = "https://github.com/catennacio/tw3k-faction-creator/releases/latest/download/tw3k-faction-creator-update.json";
+const API_URL: &str =
+    "https://api.github.com/repos/catennacio/tw3k-faction-creator/releases/latest";
 
-const REPOSITORY: &str = "Borderliner/sect-forge";
+const REPOSITORY: &str = "catennacio/tw3k-faction-creator";
 #[cfg(windows)]
-const ASSET: &str = "sect-forge.exe";
+const ASSET: &str = "tw3k-faction-creator.exe";
 #[cfg(target_os = "macos")]
-const ASSET: &str = "Sect-Forge-macOS-arm64.zip";
+const ASSET: &str = "TW3K-Faction-Creator-macOS-arm64.zip";
 #[cfg(windows)]
 const FILE_MAGIC: &[u8; 2] = b"MZ";
 #[cfg(target_os = "macos")]
 const FILE_MAGIC: &[u8; 2] = b"PK";
-const USER_AGENT: &str = concat!("SectForge/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("TW3KFactionCreator/", env!("CARGO_PKG_VERSION"));
 const DOWNLOAD_LIMIT: u64 = 256 * 1024 * 1024;
 #[cfg(windows)]
 const NO_WINDOW: u32 = 0x08000000;
@@ -250,9 +251,9 @@ pub(super) fn stage(update: &Update) -> Result<()> {
         .parent()
         .context("The executable folder is unavailable.")?;
     let staging = tempfile::Builder::new()
-        .prefix(".sectforge-update-")
+        .prefix(".tw3kfc-update-")
         .tempdir_in(directory)
-        .context("Can’t write an update to the Sect Forge folder")?;
+        .context("Can’t write an update to the TW3K Faction Creator folder")?;
     let download = staging.path().join(ASSET);
     download_verified(update, &download)?;
     start_installer(&current, &download, std::process::id())?;
@@ -264,9 +265,9 @@ pub(super) fn stage(update: &Update) -> Result<()> {
 fn start_installer(current: &Path, download: &Path, pid: u32) -> Result<std::process::Child> {
     powershell()?
         .arg(include_str!("apply_update.ps1"))
-        .env("SECTFORGE_UPDATE_OLD", current)
-        .env("SECTFORGE_UPDATE_NEW", download)
-        .env("SECTFORGE_UPDATE_PID", pid.to_string())
+        .env("TW3KFC_UPDATE_OLD", current)
+        .env("TW3KFC_UPDATE_NEW", download)
+        .env("TW3KFC_UPDATE_PID", pid.to_string())
         .spawn()
         .context("Start the update installer")
 }
@@ -352,7 +353,9 @@ mod tests {
     #[ignore = "downloads the latest public Windows release and replaces a disposable copy"]
     fn public_release_download_and_install() -> Result<()> {
         let update = check_for("0.0.0")?.context("No public release")?;
-        let directory = tempfile::Builder::new().prefix("Sect Forge & ").tempdir()?;
+        let directory = tempfile::Builder::new()
+            .prefix("TW3K Faction Creator & ")
+            .tempdir()?;
         let staging = directory.path().join("staging");
         fs::create_dir(&staging)?;
         let current = directory.path().join("portable.exe");

@@ -8,9 +8,9 @@ use anyhow::{Context, Result, ensure};
 
 use super::{ASSET, Update, download_verified};
 
-const BUNDLE_ID: &str = "com.github.borderliner.sect-forge";
-const BUNDLE_NAME: &str = "Sect Forge.app";
-const EXECUTABLE: &str = "Contents/MacOS/sect-forge";
+const BUNDLE_ID: &str = "com.github.catennacio.tw3k-faction-creator";
+const BUNDLE_NAME: &str = "TW3K Faction Creator.app";
+const EXECUTABLE: &str = "Contents/MacOS/tw3k-faction-creator";
 
 pub(in crate::desktop) fn stage(update: &Update) -> Result<()> {
     let executable = env::current_exe()?.canonicalize()?;
@@ -19,16 +19,16 @@ pub(in crate::desktop) fn stage(update: &Update) -> Result<()> {
         .nth(3)
         .filter(|path| path.extension().is_some_and(|ext| ext == "app"))
         .filter(|path| path.join(EXECUTABLE) == executable)
-        .context("Open Sect Forge from its published .app bundle to install updates.")?;
+        .context("Open TW3K Faction Creator from its published .app bundle to install updates.")?;
     ensure!(
         plist_value(bundle, "CFBundleIdentifier")? == BUNDLE_ID,
-        "This app bundle has an unexpected identifier. Download Sect Forge from GitHub Releases."
+        "This app bundle has an unexpected identifier. Download TW3K Faction Creator from GitHub Releases."
     );
     let parent = bundle.parent().context("The app folder is unavailable.")?;
     let staging = tempfile::Builder::new()
-        .prefix(".sectforge-update-")
+        .prefix(".tw3kfc-update-")
         .tempdir_in(parent)
-        .context("Move Sect Forge to a writable Applications folder before updating.")?;
+        .context("Move TW3K Faction Creator to a writable Applications folder before updating.")?;
     unpack_release(update, staging.path())?;
     start_installer(bundle, staging.path(), std::process::id())?;
     let _ = staging.keep();
@@ -44,10 +44,10 @@ fn unpack_release(update: &Update, staging: &Path) -> Result<PathBuf> {
         .arg(&archive)
         .arg(&extracted)
         .status()
-        .context("Extract the Sect Forge release archive")?;
+        .context("Extract the TW3K Faction Creator release archive")?;
     ensure!(
         status.success(),
-        "The Sect Forge release archive could not be opened."
+        "The TW3K Faction Creator release archive could not be opened."
     );
     let bundle = extracted.join(BUNDLE_NAME);
     validate_bundle(&bundle, &update.version)?;
@@ -60,7 +60,7 @@ fn plist_value(bundle: &Path, key: &str) -> Result<String> {
         .args(["-c", &format!("Print :{key}")])
         .arg(bundle.join("Contents/Info.plist"))
         .output()
-        .context("Read the Sect Forge app metadata")?;
+        .context("Read the TW3K Faction Creator app metadata")?;
     ensure!(value.status.success(), "App metadata is missing {key}.");
     Ok(String::from_utf8(value.stdout)?.trim().to_owned())
 }
@@ -69,9 +69,9 @@ fn validate_bundle(bundle: &Path, version: &str) -> Result<()> {
     ensure!(
         plist_value(bundle, "CFBundleIdentifier")? == BUNDLE_ID
             && plist_value(bundle, "CFBundleShortVersionString")? == version
-            && plist_value(bundle, "CFBundleExecutable")? == "sect-forge"
+            && plist_value(bundle, "CFBundleExecutable")? == "tw3k-faction-creator"
             && bundle.join(EXECUTABLE).is_file(),
-        "The downloaded app bundle does not match the Sect Forge release."
+        "The downloaded app bundle does not match the TW3K Faction Creator release."
     );
     let output = Command::new("/usr/bin/codesign")
         .args(["--verify", "--strict"])
@@ -90,7 +90,7 @@ fn start_installer(bundle: &Path, staging: &Path, pid: u32) -> Result<Child> {
     command
         .arg("-c")
         .arg(include_str!("apply_update_macos.sh"))
-        .arg("sect-forge-update")
+        .arg("tw3k-faction-creator-update")
         .arg(bundle)
         .arg(staging)
         .arg(pid.to_string())
@@ -121,8 +121,10 @@ mod tests {
     fn public_macos_release_download_and_install() -> Result<()> {
         let update = super::super::check_for("0.0.0")?.context("No public Mac release")?;
         println!("Installing public macOS asset v{}", update.version);
-        let folder = tempfile::Builder::new().prefix("Sect Forge & ").tempdir()?;
-        let current = folder.path().join("Renamed Sect Forge.app");
+        let folder = tempfile::Builder::new()
+            .prefix("TW3K Faction Creator & ")
+            .tempdir()?;
+        let current = folder.path().join("Renamed TW3K Faction Creator.app");
         let staging = folder.path().join("staging");
         fs::create_dir(&current)?;
         fs::create_dir(&staging)?;

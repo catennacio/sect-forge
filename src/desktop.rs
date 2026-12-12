@@ -1174,10 +1174,10 @@ impl Editor {
     fn open_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let choice = folders::dialog(
             window,
-            "Open a Sect Forge project",
+            "Open a TW3K Faction Creator project",
             self.project_folder.as_deref(),
         )
-        .add_filter("Sect Forge project", &["json"])
+        .add_filter("TW3K Faction Creator project", &["json"])
         .pick_file();
         let executor = cx.background_executor().clone();
         cx.spawn_in(window, async move |entity, cx| {
@@ -1323,10 +1323,10 @@ impl Editor {
         let config = self.project_config().clone();
         let choice = folders::dialog(
             window,
-            "Save Sect Forge project",
+            "Save TW3K Faction Creator project",
             self.project_folder.as_deref(),
         )
-        .add_filter("Sect Forge project", &["json"])
+        .add_filter("TW3K Faction Creator project", &["json"])
         .set_file_name(format!("{}.json", config.key()))
         .save_file();
         let executor = cx.background_executor().clone();
@@ -1807,7 +1807,7 @@ impl Editor {
                                     .size(ui_length(APP_ICON_SIZE))
                                     .flex_shrink_0()
                             }))
-                            .child(self.heading("Sect Forge", 24.)),
+                            .child(self.heading("TW3K Faction Creator", 24.)),
                     )
                     .child(
                         div()
@@ -1899,7 +1899,7 @@ impl Editor {
                 #[cfg(windows)]
                 updater::Status::Ready => {
                     return Some(
-                        notice("Update installs when you close Sect Forge.", JADE)
+                        notice("Update installs when you close TW3K Faction Creator.", JADE)
                             .into_any_element(),
                     );
                 }
@@ -1920,7 +1920,9 @@ impl Editor {
                     );
                 }
                 updater::Status::Checking => body("Checking for updates…").into_any_element(),
-                updater::Status::Current => body("Sect Forge is up to date.").into_any_element(),
+                updater::Status::Current => {
+                    body("TW3K Faction Creator is up to date.").into_any_element()
+                }
                 updater::Status::Error(error) => body(error.clone()).into_any_element(),
             };
             Some(
@@ -2378,7 +2380,7 @@ impl Editor {
         window.open_dialog(cx, move |dialog, _, _| {
             let editor = editor.clone();
             dialog
-                .title("Close Sect Forge?")
+                .title("Close TW3K Faction Creator?")
                 .child(body(
                     "You have unsaved changes. Keep editing to save your work.",
                 ))
@@ -5669,7 +5671,7 @@ impl Render for Editor {
     }
 }
 
-/// The main window's last size and place, saved in the Sect Forge data folder.
+/// The main window's last size and place, saved in the TW3K Faction Creator data folder.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct SavedWindow {
     x: f32,
@@ -5800,7 +5802,7 @@ fn render_app_icon(side: u32) -> Option<Arc<RenderImage>> {
     use image::{Frame, ImageFormat, RgbaImage, imageops};
 
     let icon = image::load_from_memory_with_format(
-        include_bytes!("data/sect-forge.png"),
+        include_bytes!("data/tw3k-faction-creator.png"),
         ImageFormat::Png,
     )
     .ok()?
@@ -6101,7 +6103,7 @@ pub fn run(game_path: Option<PathBuf>) -> Result<()> {
             .text_system()
             .add_fonts(vec![Cow::Borrowed(include_bytes!("data/fonts/DMSans.ttf"))])
         {
-            eprintln!("Load Sect Forge fonts: {error:#}");
+            eprintln!("Load TW3K Faction Creator fonts: {error:#}");
         }
         Theme::change(ThemeMode::Dark, None, cx);
         let theme = Theme::global_mut(cx);
@@ -6129,7 +6131,7 @@ pub fn run(game_path: Option<PathBuf>) -> Result<()> {
             display_id,
             window_min_size: Some(size(px(MIN_WINDOW.0), px(MIN_WINDOW.1))),
             titlebar: Some(TitlebarOptions {
-                title: Some("Sect Forge".into()),
+                title: Some("TW3K Faction Creator".into()),
                 ..Default::default()
             }),
             ..Default::default()
@@ -6153,7 +6155,7 @@ pub fn run(game_path: Option<PathBuf>) -> Result<()> {
         }) {
             Ok(_) => cx.activate(true),
             Err(error) => {
-                eprintln!("Open Sect Forge window: {error:#}");
+                eprintln!("Open TW3K Faction Creator window: {error:#}");
                 cx.quit();
             }
         }

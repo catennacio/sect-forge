@@ -1,16 +1,16 @@
 [package]
-name = "sect-forge"
+name = "tw3k-faction-creator"
 version = "0.43.2"
 edition = "2024"
-default-run = "sect-forge"
+default-run = "tw3k-faction-creator"
 
 [[bin]]
-name = "sect-forge"
-path = "src/bin/sect-forge.rs"
+name = "tw3k-faction-creator"
+path = "src/bin/tw3k-faction-creator.rs"
 required-features = ["desktop"]
 
 [[bin]]
-name = "sect-forge-cli"
+name = "tw3k-faction-creator-cli"
 path = "src/main.rs"
 
 [features]

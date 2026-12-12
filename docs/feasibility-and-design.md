@@ -1,9 +1,9 @@
 # Sects & Cults — Feasibility & Technical Design
 
 These notes record early campaign modding research for Total War: Three Kingdoms. See the
-[Sect Forge README](../README.md) for the current editor.
+[TW3K Faction Creator README](../README.md) for the current editor.
 
-### Sect Forge distribution
+### TW3K Faction Creator distribution
 
 The Rust desktop and CLI call `rpfm_lib` in-process for pack and database I/O. Both bundle
 the Three Kingdoms schema subset and the campaign template. They discover the game and Workshop

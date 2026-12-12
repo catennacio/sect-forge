@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $manifestPattern = [regex]'(?m)^version\s*=\s*"(?<number>[^"]+)"'
-$lockPattern = [regex]'(?m)^\[\[package\]\]\r?\nname = "sect-forge"\r?\nversion = "(?<number>[^"]+)"'
+$lockPattern = [regex]'(?m)^\[\[package\]\]\r?\nname = "tw3k-faction-creator"\r?\nversion = "(?<number>[^"]+)"'
 
 function Read-GitFile([string]$Object) {
     $lines = & git show $Object 2>$null
@@ -45,7 +45,7 @@ try {
         $stagedVersion = Read-Version $stagedManifest $manifestPattern 'staged Cargo.toml'
         $stagedLockVersion = Read-Version $stagedLock $lockPattern 'staged Cargo.lock'
         if ($stagedVersion -ne $stagedLockVersion) {
-            throw 'Stage matching Sect Forge versions in Cargo.toml and Cargo.lock.'
+            throw 'Stage matching TW3K Faction Creator versions in Cargo.toml and Cargo.lock.'
         }
         # The first Rust commit sets the baseline. An explicit bump also
         # survives retries if Git stopped before writing the commit.
@@ -67,7 +67,7 @@ try {
     $lock = [IO.File]::ReadAllText($lockPath)
     $current = Read-Version $manifest $manifestPattern 'Cargo.toml'
     if ($current -ne (Read-Version $lock $lockPattern 'Cargo.lock')) {
-        throw 'Cargo.toml and Cargo.lock have different Sect Forge versions.'
+        throw 'Cargo.toml and Cargo.lock have different TW3K Faction Creator versions.'
     }
     $base = if ($previous) { $previous } else { $current }
     $next = switch ($Part) {
@@ -88,7 +88,7 @@ try {
         [IO.File]::WriteAllText($lockPath, $lock)
         throw
     }
-    Write-Host "Sect Forge $base -> $next"
+    Write-Host "TW3K Faction Creator $base -> $next"
 } finally {
     Pop-Location
 }

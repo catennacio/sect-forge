@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::LazyLock,
 };
 
@@ -998,13 +998,43 @@ pub(crate) static LEGACY_EQUIPMENT: LazyLock<BTreeMap<String, LegacyEquipment>> 
         items
     });
 
+const APP_FOLDER: &str = "TW3KFactionCreator";
+/// The data folder used before the app was renamed from Sect Forge.
+const LEGACY_APP_FOLDER: &str = "SectForge";
+
+/// The app's data folder. The first call moves a data folder left under the
+/// former name into place, so the library, preferences and exports carry over.
 pub(crate) fn app_dir() -> PathBuf {
+    static DIR: LazyLock<PathBuf> = LazyLock::new(|| {
+        let base = data_base();
+        let dir = base.join(APP_FOLDER);
+        adopt_legacy_dir(&base.join(LEGACY_APP_FOLDER), &dir);
+        dir
+    });
+    DIR.clone()
+}
+
+/// The data folder under the app's former name, if it is still in place.
+pub(crate) fn legacy_app_dir() -> PathBuf {
+    data_base().join(LEGACY_APP_FOLDER)
+}
+
+fn data_base() -> PathBuf {
     #[cfg(target_os = "macos")]
     let base = std::env::var_os("HOME")
         .map(|home| PathBuf::from(home).join("Library/Application Support"));
     #[cfg(not(target_os = "macos"))]
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-    base.unwrap_or_else(std::env::temp_dir).join("SectForge")
+    base.unwrap_or_else(std::env::temp_dir)
+}
+
+fn adopt_legacy_dir(legacy: &Path, dir: &Path) {
+    if dir.exists() || !legacy.is_dir() {
+        return;
+    }
+    if let Err(error) = std::fs::rename(legacy, dir) {
+        eprintln!("Move {} to {}: {error}", legacy.display(), dir.display());
+    }
 }
 
 pub fn output_dir() -> PathBuf {
@@ -1015,6 +1045,26 @@ pub fn output_dir() -> PathBuf {
 mod tests {
     use super::*;
     use crate::relationships::{Person, Relationship, Tie};
+
+    #[test]
+    fn legacy_data_folder_moves_once_and_never_overwrites() -> Result<()> {
+        let base = tempfile::tempdir()?;
+        let legacy = base.path().join(LEGACY_APP_FOLDER);
+        let dir = base.path().join(APP_FOLDER);
+        std::fs::create_dir_all(legacy.join("officers"))?;
+        std::fs::write(legacy.join("text-size.json"), b"1")?;
+        adopt_legacy_dir(&legacy, &dir);
+        assert!(!legacy.exists());
+        assert_eq!(std::fs::read(dir.join("text-size.json"))?, b"1");
+        assert!(dir.join("officers").is_dir());
+
+        std::fs::create_dir_all(&legacy)?;
+        std::fs::write(legacy.join("text-size.json"), b"2")?;
+        adopt_legacy_dir(&legacy, &dir);
+        assert_eq!(std::fs::read(dir.join("text-size.json"))?, b"1");
+        assert!(legacy.exists());
+        Ok(())
+    }
 
     #[test]
     fn promotion_swaps_officers_and_keeps_directed_relationships() -> Result<()> {

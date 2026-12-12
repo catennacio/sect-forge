@@ -1,11 +1,11 @@
 $ErrorActionPreference = 'Stop'
-$installed = $env:SECTFORGE_UPDATE_OLD
-$download = $env:SECTFORGE_UPDATE_NEW
+$installed = $env:TW3KFC_UPDATE_OLD
+$download = $env:TW3KFC_UPDATE_NEW
 $staging = [IO.Path]::GetDirectoryName($download)
 $previous = Join-Path $staging 'previous.exe'
 
 try {
-    $running = Get-Process -Id ([int]$env:SECTFORGE_UPDATE_PID) -ErrorAction SilentlyContinue
+    $running = Get-Process -Id ([int]$env:TW3KFC_UPDATE_PID) -ErrorAction SilentlyContinue
     if ($running -and $running.Path -eq $installed) {
         $running.WaitForExit()
     }
@@ -17,7 +17,7 @@ try {
         $message += "`nPrevious executable: $previous"
     }
     Add-Type -AssemblyName System.Windows.Forms
-    [void][System.Windows.Forms.MessageBox]::Show($message, 'Sect Forge update failed')
+    [void][System.Windows.Forms.MessageBox]::Show($message, 'TW3K Faction Creator update failed')
 } finally {
     Remove-Item -LiteralPath $download -ErrorAction SilentlyContinue
     if (-not (Test-Path -LiteralPath $previous)) {

@@ -23,9 +23,9 @@ fn aw_pack(path: &Path) -> bool {
 fn audit_installed_portraits() -> Result<()> {
     let game = game::Game::open(&game::discover_game().context("Three Kingdoms installation")?)?;
     let workshop = game::workshop_packs();
-    let reports = std::env::var_os("SECT_FORGE_PORTRAIT_AUDIT_DIR").map(PathBuf::from);
-    let export_every_tile = std::env::var_os("SECT_FORGE_VERIFY_PORTRAIT_EXPORTS").is_some();
-    let campaign_filter = std::env::var("SECT_FORGE_PORTRAIT_CAMPAIGN").ok();
+    let reports = std::env::var_os("TW3KFC_PORTRAIT_AUDIT_DIR").map(PathBuf::from);
+    let export_every_tile = std::env::var_os("TW3KFC_VERIFY_PORTRAIT_EXPORTS").is_some();
+    let campaign_filter = std::env::var("TW3KFC_PORTRAIT_CAMPAIGN").ok();
     let mut failures = Vec::new();
     let mut verified_images = std::collections::BTreeSet::new();
     if let Some(reports) = &reports {

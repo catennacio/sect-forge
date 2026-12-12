@@ -2,7 +2,7 @@ use std::{fs, path::PathBuf};
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use sect_forge::{config, export, game, portraits};
+use tw3k_faction_creator::{config, export, game, portraits};
 
 #[derive(Parser)]
 #[command(

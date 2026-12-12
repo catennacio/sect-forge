@@ -5,12 +5,12 @@ use std::path::PathBuf;
 use clap::Parser;
 
 #[derive(Parser)]
-#[command(version, about = "Sect Forge desktop editor")]
+#[command(version, about = "TW3K Faction Creator desktop editor")]
 struct Arguments {
     #[arg(long)]
     game: Option<PathBuf>,
 }
 
 fn main() -> anyhow::Result<()> {
-    sect_forge::desktop::run(Arguments::parse().game)
+    tw3k_faction_creator::desktop::run(Arguments::parse().game)
 }

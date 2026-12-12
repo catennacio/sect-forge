@@ -69,7 +69,7 @@ local function vacate_starting_city(owner)
             end
         end
     end
-    script_error("Sect Forge could not find an open tile for the army leaving " .. starting_region)
+    script_error("TW3K Faction Creator could not find an open tile for the army leaving " .. starting_region)
 end
 
 local function prepare_opening_army(owner, reposition)
@@ -94,7 +94,7 @@ local function deploy_expanded_army(owner)
         found, x, y = owner:get_valid_spawn_location_in_region(starting_region, false)
     end
     if not found then
-        script_error("Sect Forge could not locate a free army hex near " .. starting_region)
+        script_error("TW3K Faction Creator could not locate a free army hex near " .. starting_region)
         return
     end
     -- The founder already has a persistent retinue. The engine registers the
@@ -110,7 +110,7 @@ local function place_starting_city(owner)
     if not target or target:is_null_interface() or not owner:has_capital_region()
         or owner:capital_region():name() ~= hepu or not owner:has_faction_leader()
         or not original_owner or original_owner:is_null_interface() or original_owner:is_dead() then
-        script_error("Sect Forge cannot establish its starting city at " .. starting_region)
+        script_error("TW3K Faction Creator cannot establish its starting city at " .. starting_region)
         prepare_opening_army(owner)
         return
     end
@@ -119,14 +119,14 @@ local function place_starting_city(owner)
         or (starting_owner == "rebels" and not target:building_exists(starting_building))
         or (starting_owner ~= "rebels" and target_owner:has_capital_region()
             and target_owner:capital_region():name() == starting_region) then
-        script_error("Sect Forge cannot take the starting city at " .. starting_region)
+        script_error("TW3K Faction Creator cannot take the starting city at " .. starting_region)
         prepare_opening_army(owner)
         return
     end
     local leader = owner:faction_leader()
     local found, x, y = owner:get_valid_spawn_location_in_region(starting_region, false)
     if not found or not leader:has_military_force() then
-        script_error("Sect Forge cannot place its starting army at " .. starting_region)
+        script_error("TW3K Faction Creator cannot place its starting army at " .. starting_region)
         prepare_opening_army(owner)
         return
     end
@@ -146,7 +146,7 @@ local function place_starting_city(owner)
             end
         end
         placing_start = false
-        script_error("Sect Forge kept Hepu after failing to establish " .. starting_region)
+        script_error("TW3K Faction Creator kept Hepu after failing to establish " .. starting_region)
         prepare_opening_army(owner)
     end
     if target:owning_faction():name() ~= faction_key or target:is_abandoned()
@@ -200,7 +200,7 @@ local function equip_starting_ancillaries(owner, leader, starting_ancillaries)
             if copy then personal_inventory:equip_ceo_in_slot(slot, copy) end
             local applied = slot and slot:equipped_ceo()
             if not applied or applied:is_null_interface() or applied:ceo_data_key() ~= key then
-                output("[SectForge] Could not equip starting ancillary " .. key .. " for " .. faction_key)
+                output("[TW3KFactionCreator] Could not equip starting ancillary " .. key .. " for " .. faction_key)
             end
         end
     end
@@ -243,7 +243,7 @@ end
 local function run_starting_step(label, step, ...)
     local ok, error_message = pcall(step, ...)
     if not ok then
-        script_error("Sect Forge (" .. faction_key .. ") could not " .. label .. ": " .. tostring(error_message))
+        script_error("TW3K Faction Creator (" .. faction_key .. ") could not " .. label .. ": " .. tostring(error_message))
     end
 end
 
@@ -282,14 +282,14 @@ local function restore_opening_skills(character, plan)
         return effect.get_context_value(context, id, expression)
     end
     local function warn(reason)
-        script_error("Sect Forge could not match the starting skills for "
+        script_error("TW3K Faction Creator could not match the starting skills for "
             .. template .. ": " .. reason)
     end
     local function buy(index)
         local purchase = plan.purchases[index]
         if not purchase then
             local log = ModLog or output
-            log("[SectForge] Opening skills bought for " .. template
+            log("[TW3KFactionCreator] Opening skills bought for " .. template
                 .. " with " .. plan.unspent .. " points left")
             return
         end
@@ -321,7 +321,7 @@ local function restore_historical_skills()
     if not next(opening_skills) then return end
     local mode = cm:query_model():campaign_game_mode()
     if mode ~= "romance" and mode ~= "historical" then
-        script_error("Sect Forge could not identify the campaign game mode: " .. tostring(mode))
+        script_error("TW3K Faction Creator could not identify the campaign game mode: " .. tostring(mode))
         return
     end
     for _, officer in ipairs(starting_officers) do
@@ -342,7 +342,7 @@ local function create_starting_officer(owner, officer)
     if not existing or existing:is_null_interface() then
         local created = cm:modify_faction(owner):create_character_from_template("general", officer[2], template, true)
         if not created or created:is_null_interface() then
-            script_error("Sect Forge could not create starting officer " .. template)
+            script_error("TW3K Faction Creator could not create starting officer " .. template)
         end
     end
 end
@@ -376,7 +376,7 @@ local function recruit_historical_officer(owner, officer)
     else
         local created = cm:modify_faction(owner):create_character_from_template("general", subtype, template, true)
         if not created or created:is_null_interface() then
-            script_error("Sect Forge could not summon historical officer " .. template)
+            script_error("TW3K Faction Creator could not summon historical officer " .. template)
         end
     end
 end
@@ -421,7 +421,7 @@ local function update_influence_effects()
     local owner = faction()
     local resource = owner:pooled_resources():resource(resource_key)
     if resource:is_null_interface() then
-        script_error("Sect Forge could not find " .. resource_key)
+        script_error("TW3K Faction Creator could not find " .. resource_key)
         return
     end
     local value = resource:value()
@@ -492,7 +492,7 @@ local function establish_initial_contacts(owner)
     end
     cm:set_saved_value(contacts_value, true)
     cm:callback(function()
-        output("[SectForge] " .. faction_key .. " factions met=" .. owner:factions_met():num_items())
+        output("[TW3KFactionCreator] " .. faction_key .. " factions met=" .. owner:factions_met():num_items())
     end, 1)
 end
 
@@ -518,7 +518,7 @@ local function reconcile_base()
     local keep = commandery_by_region[capital] == keep_commandery and capital or seats[keep_commandery] or anchor
     if capital ~= keep then
         if not cm:modify_faction(faction_key):make_region_capital(cm:query_region(keep)) then
-            script_error("Sect Forge could not move the capital to " .. keep .. "; retrying next turn")
+            script_error("TW3K Faction Creator could not move the capital to " .. keep .. "; retrying next turn")
             return
         end
     end
@@ -530,7 +530,7 @@ local function reconcile_base()
             local current_owner = region:owning_faction()
             if current_owner and not current_owner:is_null_interface() and current_owner:name() == faction_key then
                 if not cm:modify_region(region):raze_and_abandon_settlement_without_attacking() then
-                    script_error("Sect Forge could not release " .. region_key .. "; retrying next turn")
+                    script_error("TW3K Faction Creator could not release " .. region_key .. "; retrying next turn")
                 end
             end
         end
@@ -582,7 +582,7 @@ local function grow_influence(context)
     elseif owner:is_human() and turn % 10 == 5 and resource:value() >= 5 then
         cm:trigger_dilemma(faction_key, owner:treasury() >= 600 and relief_key or unfunded_relief_key, true)
     end
-    output("[SectForge] " .. faction_key .. " influence=" .. resource:value() .. " gain=" .. gain)
+    output("[TW3KFactionCreator] " .. faction_key .. " influence=" .. resource:value() .. " gain=" .. gain)
 end
 
 cm:add_first_tick_callback(function()
@@ -614,7 +614,7 @@ cm:add_first_tick_callback_new(function()
         elseif difference < 0 then
             cm:modify_faction(faction_key):decrease_treasury(-difference)
         end
-        output("[SectForge] " .. faction_key .. " starting treasury=" .. starting_gold)
+        output("[TW3KFactionCreator] " .. faction_key .. " starting treasury=" .. starting_gold)
     end
     if start_preplaced then run_starting_step("clear the starting settlement", vacate_starting_city, owner) end
     if expanded_start then run_starting_step("deploy the starting army", deploy_expanded_army, owner) end
@@ -637,14 +637,14 @@ cm:add_first_tick_callback_new(function()
         for _, officer in ipairs(historical_officers) do
             local character = living_character(officer[1])
             if character and belongs_to_founder_faction(character) and character:is_character_in_faction_recruited_characters() then
-                output("[SectForge] Recruited " .. officer[1] .. " to " .. faction_key .. " CQI=" .. tostring(character:command_queue_index()))
+                output("[TW3KFactionCreator] Recruited " .. officer[1] .. " to " .. faction_key .. " CQI=" .. tostring(character:command_queue_index()))
             else
-                script_error("Sect Forge could not recruit " .. officer[1] .. " to " .. faction_key)
+                script_error("TW3K Faction Creator could not recruit " .. officer[1] .. " to " .. faction_key)
             end
         end
         for _, link in ipairs(starting_relationships) do
             if not apply_starting_relationship(link) then
-                script_error("Sect Forge could not set " .. link[1] .. " " .. link[2] .. " " .. link[3])
+                script_error("TW3K Faction Creator could not set " .. link[1] .. " " .. link[2] .. " " .. link[3])
             end
         end
         if owner:has_faction_leader() then
@@ -656,7 +656,7 @@ cm:add_first_tick_callback_new(function()
                 local element = string.sub(officer[2], #"3k_general_" + 1)
                 configure_starting_character(owner, character, officer[3], officer[4], element, officer[5])
             else
-                script_error("Sect Forge could not find starting officer " .. officer[1])
+                script_error("TW3K Faction Creator could not find starting officer " .. officer[1])
             end
         end
         -- The native check can run before the new court receives its starting gear.

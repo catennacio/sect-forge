@@ -368,7 +368,7 @@ pub fn open_pack(path: &Path) -> Result<Pack> {
 pub fn template() -> Result<Pack> {
     // The PFH5 reader resolves file offsets through a backing file even in eager mode.
     let mut template = tempfile::Builder::new()
-        .prefix("sectforge-template-")
+        .prefix("tw3kfc-template-")
         .suffix(".pack")
         .tempfile()?;
     template.write_all(include_bytes!("data/hepu-template.pack"))?;

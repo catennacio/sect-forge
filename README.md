@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="src/data/sect-forge.png" alt="Sect Forge lotus emblem" width="88">
+  <img src="src/data/tw3k-faction-creator.png" alt="TW3K Faction Creator lotus emblem" width="88">
 </p>
 
-<h1 align="center">Sect Forge</h1>
+<h1 align="center">TW3K Faction Creator</h1>
 
 <p align="center"><strong>Create a playable faction for Total War: THREE KINGDOMS.</strong></p>
 
@@ -11,13 +11,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Borderliner/sect-forge/releases/latest"><strong>Download for Windows</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/catennacio/tw3k-faction-creator/releases/latest"><strong>Download for Windows</strong></a> &nbsp;·&nbsp;
   <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
   <a href="#screenshots">Screenshots</a> &nbsp;·&nbsp;
   <a href="#play-a-sect-cult-or-warlord">Campaigns</a> &nbsp;·&nbsp;
   <a href="#build-from-source">Build from source</a> &nbsp;·&nbsp;
   <a href="#versioning">Versioning</a>
 </p>
+
+<p align="center"><sub>Forked from <a href="https://github.com/Borderliner/sect-forge">Sect Forge</a> by Borderliner. Existing Sect Forge projects, officers and settings carry over on first launch.</sub></p>
 
 <table align="center">
   <tr>
@@ -27,29 +29,29 @@
   </tr>
 </table>
 
-![Sect Forge faction editor with custom colours, campaign rules, and a founder preview](docs/media/faction-identity.jpg)
+![TW3K Faction Creator faction editor with custom colours, campaign rules, and a founder preview](docs/media/faction-identity.jpg)
 
 ## Quick start
 
-1. **Set your identity.** Download `sect-forge.exe` from the [latest release](https://github.com/Borderliner/sect-forge/releases/latest) and launch it. Sect Forge finds your Steam installation and Workshop packs. Use **Game folder…** to point it at another installation. Choose **Vanilla**, **TROM**, or **190 Expanded** at the top of **Identity**. Pick a **Sect**, **Cult**, or **Warlord** playstyle, then name your faction and choose its colours. Switching previews equipment removals and any selections that need attention. If the starting city is unavailable, choose its replacement before applying the switch.
+1. **Set your identity.** Download `tw3k-faction-creator.exe` from the [latest release](https://github.com/catennacio/tw3k-faction-creator/releases/latest) and launch it. TW3K Faction Creator finds your Steam installation and Workshop packs. Use **Game folder…** to point it at another installation. Choose **Vanilla**, **TROM**, or **190 Expanded** at the top of **Identity**. Pick a **Sect**, **Cult**, or **Warlord** playstyle, then name your faction and choose its colours. Switching previews equipment removals and any selections that need attention. If the starting city is unavailable, choose its replacement before applying the switch.
 2. **Fill the founder's seat.** On **Identity** or **Roster**, select **Create founder**, **Choose from library**, or **Copy historical character**. **Create founder** and **Copy historical character** open the character sheet so you can edit the new founder's identity, portrait, attributes, career, traits, and equipment. A founder chosen from the library opens read-only; edit them in the **Officer Library**. Click **Choose founder** to seat them and add them to the library, or **Cancel** to leave the seat empty. A historical copy uses the selected campaign and Romance or Records loadout. The original character keeps their place in the campaign.
    Use **Roster** and **Relationships** in the sidebar to set up your court and starting ties.
 3. **Pick a settlement.** Choose a marker on the 190 CE map or search by name, owner, or settlement type. Use the mouse wheel or the **+** and **−** buttons to zoom. Warlord portraits, settlement markers, and their names grow with the map. Click the zoom percentage to return to 100%.
-4. **Export the pack.** Open **Review & export**, check the filename and campaign rules, and click **Export mod pack**. The default folder is `%LOCALAPPDATA%\SectForge\mods`. Enable the exported pack in your mod manager and start a fresh 190 CE campaign. **Save project…** stores your editable choices as JSON.
+4. **Export the pack.** Open **Review & export**, check the filename and campaign rules, and click **Export mod pack**. The default folder is `%LOCALAPPDATA%\TW3KFactionCreator\mods`. Enable the exported pack in your mod manager and start a fresh 190 CE campaign. **Save project…** stores your editable choices as JSON.
 
-Sect Forge remembers the last folder where you opened or saved a project, separately from the pack export folder. Both can be mapped drives or Windows network shares.
+TW3K Faction Creator remembers the last folder where you opened or saved a project, separately from the pack export folder. Both can be mapped drives or Windows network shares.
 
 | Editor | What you can customize |
 | --- | --- |
 | **Identity** | Choose both faction colours from clickable swatches or enter their hex codes. |
 | **Founder** | Set the founder’s name, class, age (18–80), and five base attributes in **Personal details**. For founders and starting officers, each field shows its class default beside the editable value, including after an override. Browse playable male and female artwork in **Portrait**. |
 | **Career** | Search the selected campaign’s backgrounds by name, attribute, or bonus for your founder or any starting officer. Hover over the selected background at the top to see its effects. Try **reduced faction-wide army upkeep** to find careers such as Zhou Yu’s *Melodic Strategist*. Its −10% retinue upkeep applies faction-wide when serving as minister. Pick **Army upkeep (all units)** under **Stat or effect** to exclude discounts limited to specific troops. You can also filter by scope and by increases or decreases. **Lowest matching value** puts the largest reductions first. **Highest matching value** puts the largest increases first. |
-| **Skill tree** | Choose a class or historical preset such as Zhao Yun or Liu Bei for a founder or custom starting officer. Select a node to see its prerequisites and search for a replacement. Sect Forge checks the slot’s unlock path, rank, starting points, and duplicate skills. Swaps keep the node’s position and links. Romance and Records can use different trees. |
+| **Skill tree** | Choose a class or historical preset such as Zhao Yun or Liu Bei for a founder or custom starting officer. Select a node to see its prerequisites and search for a replacement. TW3K Faction Creator checks the slot’s unlock path, rank, starting points, and duplicate skills. Swaps keep the node’s position and links. Romance and Records can use different trees. |
 | **Military** | On the officer sheet, open **Military** to inspect the class retinue. Choose **Edit** to select up to six units. |
 | **Starting attributes** | See live totals for Authority, Expertise, Resolve, Instinct, and Cunning while editing a founder or officer. Switch between Romance and Records or open **Show breakdown** to see the base, class and starting skills, career, traits, equipped items, and active set bonuses. If the game will roll an officer’s traits, the editor shows the known subtotal until you choose them. |
 | **Starting officers** | Bring up to 99 custom and historical officers to your court on turn one. In **Roster**, choose **Recruit historical** to search the selected campaign by name, faction, or class. Living generals transfer with their existing equipment and history. Absent and deceased characters, including Empress He and later-born generals such as Jiang Wei, can be summoned as adults. Turn on **Start underage recruits as adults** to have selected children serve at age 18 from the opening turn. In the **Officer Library**, choose **Create officer** to design someone from scratch with a portrait, career, attributes, traits and equipment. |
-| **Historical templates** | In **Roster → Officer Library**, choose **Copy historical** to make an editable officer with a new name. Choose Romance or Records for the opening loadout. Sect Forge copies the portrait, class, rank, attributes, career, traits and equipment, and both modes’ skill trees. On turn one, copies of active officers can keep the original’s unspent skill points when they keep the original rank and skill preset. Copies keep the original’s personal armour permission and authored trait combinations when the selected campaign supports them. Sect Forge lists any gear and traits it skips. Characters absent in 190 use their generation templates. Both characters can appear in the campaign. |
-| **Officer library** | Every founder and officer is an Officer Library character. Create and edit characters in **Roster → Officer Library**. Edits are saved to the library as you make them, and every project that uses the character picks them up when it opens. Roster sheets open read-only. Choose **Edit** to change an officer, then save to the linked officer or create a separate library copy. Add a library character to the court or make one the founder. **Make founder** moves the previous founder into the court and preserves project relationships. Importing a new founder requires a free court slot for the previous founder. A character in the open project’s Roster can’t be deleted from the library. Legacy library revisions are grouped by name and gender and archived under `officers/archive` in the Sect Forge data folder. |
+| **Historical templates** | In **Roster → Officer Library**, choose **Copy historical** to make an editable officer with a new name. Choose Romance or Records for the opening loadout. TW3K Faction Creator copies the portrait, class, rank, attributes, career, traits and equipment, and both modes’ skill trees. On turn one, copies of active officers can keep the original’s unspent skill points when they keep the original rank and skill preset. Copies keep the original’s personal armour permission and authored trait combinations when the selected campaign supports them. TW3K Faction Creator lists any gear and traits it skips. Characters absent in 190 use their generation templates. Both characters can appear in the campaign. |
+| **Officer library** | Every founder and officer is an Officer Library character. Create and edit characters in **Roster → Officer Library**. Edits are saved to the library as you make them, and every project that uses the character picks them up when it opens. Roster sheets open read-only. Choose **Edit** to change an officer, then save to the linked officer or create a separate library copy. Add a library character to the court or make one the founder. **Make founder** moves the previous founder into the court and preserves project relationships. Importing a new founder requires a free court slot for the previous founder. A character in the open project’s Roster can’t be deleted from the library. Legacy library revisions are grouped by name and gender and archived under `officers/archive` in the TW3K Faction Creator data folder. |
 | **Relationships** | Choose Friends, Oathsworn, Rivals, or Nemeses between the founder, starting officers, and historical characters. Your choice replaces the pair’s starting social history on turn one of a new campaign. Later events can change the bond. You can also add a spouse or assign parents and children. Assign a shared parent to create siblings. Set a custom officer’s age from **Roster** before assigning parentage. |
 | **Traits** | Choose up to three starting traits for each founder or officer, including one physical trait. The selected campaign supplies their names, icons, effects, class eligibility, and conflicts. Search for *Committed* or filter the List and Grid views by element, Good, or Bad. |
 | **Equipment** | All five slots stay pinned while you browse. Hover over an equipped item to see its stats. Select a slot to open its details or restore its campaign default. The weapon slot lists the types your founder’s or officer’s class can equip in the selected campaign. Unique armours that supply a 3D outfit show a note, including any gender or mode restrictions on that appearance. Filter by weapon type, class, game mode, rarity, or binding. **Can equip** shows items available to that character. Click a missing set piece to find it. |
@@ -63,9 +65,9 @@ Workshop packs can be found by filename or ID, or opened directly from disk. Com
 
 In the character catalogs, scroll through results while the search, filters, and page buttons stay in place. Lists show up to 40 entries per page. Trait, career, and portrait grids show up to 60.
 
-Use **Text size** in the sidebar to choose 100%, 110%, 125%, or 150%. The change applies immediately across the editor and is remembered the next time you open Sect Forge.
+Use **Text size** in the sidebar to choose 100%, 110%, 125%, or 150%. The change applies immediately across the editor and is remembered the next time you open TW3K Faction Creator.
 
-Sect Forge checks for stable GitHub releases on startup. Click **Check for updates** beside the app version to check again. If an update is available, click **Update to v…** and let the download finish. Close the app on Windows or click **Quit to install** on macOS, then reopen Sect Forge. The macOS updater uses the Apple Silicon ZIP from the GitHub release. If an update check fails, **Open GitHub releases** takes you to the manual download.
+TW3K Faction Creator checks for stable GitHub releases on startup. Click **Check for updates** beside the app version to check again. If an update is available, click **Update to v…** and let the download finish. Close the app on Windows or click **Quit to install** on macOS, then reopen TW3K Faction Creator. The macOS updater uses the Apple Silicon ZIP from the GitHub release. If an update check fails, **Open GitHub releases** takes you to the manual download.
 
 ## Screenshots
 
@@ -120,7 +122,7 @@ Turn Sect Mode off for unrestricted expansion and normal building resource requi
 
 ### TROM 5.2
 
-Install both TROM Workshop parts and select **TROM** on **Identity**. Enable the generated `!sects_<name>_trom.pack` above both parts in your mod manager. Sect Forge checks TROM Part 1's 190 CE start positions and places the faction in its selected settlement in both campaign modes.
+Install both TROM Workshop parts and select **TROM** on **Identity**. Enable the generated `!sects_<name>_trom.pack` above both parts in your mod manager. TW3K Faction Creator checks TROM Part 1's 190 CE start positions and places the faction in its selected settlement in both campaign modes.
 
 Enable one generated faction pack at a time. Other mods that replace the same campaign start or research screen can conflict. Close the game before overwriting an existing pack.
 
@@ -138,7 +140,7 @@ When your court needs extra copies of limited equipment, the export may include 
 
 ## Build from source
 
-Sect Forge is a native Windows app built with Rust and GPUI. Its embedded `rpfm_lib` writer works directly with your local Three Kingdoms installation and the bundled scenario and database definitions.
+TW3K Faction Creator is a native Windows app built with Rust and GPUI. Its embedded `rpfm_lib` writer works directly with your local Three Kingdoms installation and the bundled scenario and database definitions.
 
 1. Install the stable Rust MSVC toolchain.
 2. In Visual Studio Build Tools, select **Desktop development with C++**, the **MSVC x64/x86 build tools**, and a **Windows 10 or 11 SDK**.
@@ -146,7 +148,7 @@ Sect Forge is a native Windows app built with Rust and GPUI. Its embedded `rpfm_
 
 ```bat
 cargo build --locked --release --bins
-.\target\release\sect-forge.exe
+.\target\release\tw3k-faction-creator.exe
 ```
 
 If `link.exe` is missing, reopen the x64 developer prompt after installing the MSVC tools. For a missing `kernel32.lib`, check that the Windows SDK is installed and that `LIB` includes its `Lib\<version>\um\x64` directory. [Microsoft C++ command-line setup](https://learn.microsoft.com/en-us/cpp/build/building-on-the-command-line)
@@ -155,7 +157,7 @@ If `link.exe` is missing, reopen the x64 developer prompt after installing the M
 <summary><strong>Command-line exports</strong></summary>
 
 ```powershell
-.\target\release\sect-forge-cli.exe build configs\jade_crane_society.json
+.\target\release\tw3k-faction-creator-cli.exe build configs\jade_crane_society.json
 ```
 
 Use `--game` to specify the installation and `--output` to choose an export folder. Run `traits` or `portraits --pack <file>` to look up trait and portrait keys.
@@ -201,11 +203,11 @@ pwsh -File tools/version.ps1 minor  # Compatible feature
 pwsh -File tools/version.ps1 major  # Breaking change
 ```
 
-For a GitHub release, build both release binaries with `cargo build --release --locked --bins`. Run `pwsh -File tools/update-manifest.ps1` and upload the generated `sect-forge-update.json` alongside `sect-forge.exe`.
+For a GitHub release, build both release binaries with `cargo build --release --locked --bins`. Run `pwsh -File tools/update-manifest.ps1` and upload the generated `tw3k-faction-creator-update.json` alongside `tw3k-faction-creator.exe`.
 
 ### Experimental macOS build
 
-In **Actions → Build macOS app**, choose **Run workflow**. Leave the source ref blank to build the selected branch, or enter a tag or commit SHA. Download **Sect-Forge-macOS-arm64** from the completed run and open the ZIP inside it to extract `Sect Forge.app`. This is an Apple Silicon test build with an ad hoc signature. Steam game discovery and in-game pack loading still need verification on a Mac.
+In **Actions → Build macOS app**, choose **Run workflow**. Leave the source ref blank to build the selected branch, or enter a tag or commit SHA. Download **TW3K-Faction-Creator-macOS-arm64** from the completed run and open the ZIP inside it to extract `TW3K Faction Creator.app`. This is an Apple Silicon test build with an ad hoc signature. Steam game discovery and in-game pack loading still need verification on a Mac.
 
 <details>
 <summary><strong>Source and credits</strong></summary>

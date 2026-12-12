@@ -118,7 +118,7 @@ mod tests {
     #[test]
     fn text_size_survives_restart_and_unsupported_preferences_use_default() -> anyhow::Result<()> {
         let dir = tempfile::tempdir()?;
-        let root = dir.path().join("SectForge");
+        let root = dir.path().join("TW3KFactionCreator");
         assert_eq!(TextSize::load(&root), TextSize::Standard);
         for size in TextSize::ALL {
             size.save(&root)?;

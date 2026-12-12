@@ -12,7 +12,7 @@ use raw_window_handle::{
 };
 use serde::Serialize;
 
-use crate::config::{Config, app_dir};
+use crate::config::{Config, app_dir, legacy_app_dir};
 
 #[derive(Clone, Copy)]
 pub(super) enum Folder {
@@ -32,7 +32,12 @@ impl Folder {
     }
 
     pub(super) fn load(self) -> Option<PathBuf> {
-        self.read(&app_dir())
+        let path = self.read(&app_dir())?;
+        // A folder saved inside the data folder under its former name moved with it.
+        Some(match path.strip_prefix(legacy_app_dir()) {
+            Ok(rest) => app_dir().join(rest),
+            Err(_) => path,
+        })
     }
 
     fn read(self, root: &Path) -> Option<PathBuf> {
