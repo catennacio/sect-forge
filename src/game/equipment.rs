@@ -31,17 +31,33 @@ pub struct Equipment {
     pub description: String,
     pub icon: String,
     pub icon_source: usize,
+    /// The large picture the game's item card shows, as (pack index, path): the
+    /// `_xlarge` art where the item has one, which can differ from its small icon.
+    pub art: (usize, String),
+    /// What the weapon does to the enemies it strikes, as the game's item card lists it.
+    pub battle_effect: Option<BattleEffect>,
     pub rarity: String,
     pub removable: bool,
     pub modes: EquipmentModes,
     pub stats: EquipmentStats,
     pub sets: Vec<Arc<EquipmentSet>>,
     pub character_owned: bool,
+    /// The historical character a unique item belongs to, by name.
+    pub owner: Option<String>,
     pub(crate) initial_node: String,
     pub(crate) world_limit: Option<u32>,
     pub permission: Option<String>,
     classes: String,
     pub unavailable: Option<&'static str>,
+}
+
+/// A weapon's contact effect, such as the Blue Blade's Damaged Armour.
+pub struct BattleEffect {
+    pub name: String,
+    /// The effect's icon, as (pack index, path).
+    pub icon: Option<(usize, String)>,
+    /// Each stat it changes, as (value, stat): ("-50%", "Armour").
+    pub stats: Vec<(String, String)>,
 }
 
 pub struct EquipmentSet {
@@ -118,8 +134,44 @@ impl Equipment {
     }
 }
 
+/// Names the character each personal item belongs to. The game binds an item to a
+/// character with a personal permission (armour, which names the character) or by giving
+/// it a `_faction` twin to pass it on (weapons, bows); the owner is then the one historical
+/// character who starts with it (`starters`). Generic unique items have neither, even when
+/// a character happens to start with one, and name nobody.
+pub(crate) fn name_owners(catalog: &mut EquipmentCatalog, starters: &BTreeMap<String, String>) {
+    let owners = catalog
+        .iter()
+        .filter(|(_, item)| item.rarity == "unique")
+        .filter_map(|(key, item)| {
+            let named = item
+                .permission
+                .as_deref()
+                .and_then(|permission| permission.split_once("_character_specific_"))
+                .map(|(_, slug)| slug);
+            let passed_on = catalog.contains_key(&format!("{key}_faction"));
+            let owner = if named.is_some() || passed_on {
+                starters.get(key).cloned().or_else(|| named.map(words))
+            } else {
+                None
+            };
+            Some((key.clone(), owner?))
+        })
+        .collect::<Vec<_>>();
+    for (key, owner) in owners {
+        if let Some(twin) = catalog.get_mut(&format!("{key}_faction")) {
+            twin.owner = Some(owner.clone());
+        }
+        if let Some(item) = catalog.get_mut(&key) {
+            item.owner = Some(owner);
+        }
+    }
+}
+
 pub struct EquipmentStats {
     pub effects: Vec<String>,
+    /// Effects as the game's tooltip lists them: icon, text and scope, in its order.
+    pub lines: Vec<super::EffectLine>,
     pub battle: Vec<String>,
     pub records: Option<Vec<String>>,
 }
@@ -136,6 +188,35 @@ impl CampaignCeos<'_> {
         let sources = Sources::new(packs[0], packs[1..].iter().copied());
         let mut armour_models = ArmourModels::new(&sources, packs)?;
         let effects = ceo_effects(doc, loc, |_| true);
+        let details = super::ceo::effect_details(packs)?;
+        // Effects that enable a battle ability, so the item card can show that ability.
+        let enables: BTreeMap<String, String> = sources
+            .effective(
+                "effect_bonus_value_unit_ability_junctions",
+                &["effect", "bonus_value_id", "unit_ability"],
+            )?
+            .into_iter()
+            .filter(|row| field(row, "bonus_value_id") == "enable")
+            .map(|row| {
+                (
+                    field(&row, "effect").to_owned(),
+                    field(&row, "unit_ability").to_owned(),
+                )
+            })
+            .collect();
+        let lines = super::ceo::map_ceo_effects(
+            doc,
+            loc,
+            |_| true,
+            |effect, value, scope, template, _| {
+                super::ceo::effect_line(template, value, scope, loc, details.get(effect)).map(
+                    |mut line| {
+                        line.ability = enables.get(effect).cloned();
+                        line
+                    },
+                )
+            },
+        );
         let mut variants = BTreeMap::<String, BTreeMap<String, Row>>::new();
         for row in sources.effective("ceos_to_equipment_variants", &["ceos_key", "game_mode"])? {
             let key = field(&row, "ceos_key");
@@ -157,7 +238,7 @@ impl CampaignCeos<'_> {
             .map(|r| field(r, "ceo").to_owned())
             .collect();
 
-        let mut tables = BTreeMap::new();
+        let mut tables: BTreeMap<&str, BTreeMap<String, Row>> = BTreeMap::new();
         for name in [
             "melee_weapons",
             "missile_weapons",
@@ -179,6 +260,63 @@ impl CampaignCeos<'_> {
             );
         }
 
+        let phases: BTreeMap<String, Row> = sources
+            .effective("special_ability_phases", &["id"])?
+            .into_iter()
+            .map(|row| (field(&row, "id").to_owned(), row))
+            .collect();
+        let mut phase_stats = BTreeMap::<String, Vec<Row>>::new();
+        for row in sources.effective("special_ability_phase_stat_effects", &["phase", "stat"])? {
+            phase_stats
+                .entry(field(&row, "phase").to_owned())
+                .or_default()
+                .push(row);
+        }
+        let locate = |path: &str| {
+            packs
+                .iter()
+                .rposition(|p| p.file(path, true).is_some())
+                .map(|index| (index, path.to_owned()))
+        };
+        let contact_effect = |variant: &Row| -> Option<BattleEffect> {
+            let weapon = tables["melee_weapons"].get(field(variant, "primary_melee_weapon"))?;
+            let phase = field(weapon, "contact_phase");
+            phases.get(phase)?;
+            let stats = phase_stats
+                .get(phase)
+                .into_iter()
+                .flatten()
+                .map(|row| {
+                    let stat = field(row, "stat");
+                    let value = row["value"].as_f64().unwrap_or_default();
+                    let shown = if field(row, "how") == "mult" {
+                        format!("{:+}%", ((value - 1.) * 100.).round())
+                    } else {
+                        format!("{value:+}")
+                    };
+                    let label = loc
+                        .get(&format!("unit_stat_localisations_onscreen_name_{stat}"))
+                        .filter(|text| !text.trim().is_empty())
+                        .cloned()
+                        .unwrap_or_else(|| {
+                            words(
+                                stat.trim_start_matches("scalar_")
+                                    .trim_start_matches("stat_"),
+                            )
+                        });
+                    (shown, label)
+                })
+                .collect();
+            Some(BattleEffect {
+                name: loc
+                    .get(&format!("special_ability_phases_onscreen_name_{phase}"))
+                    .filter(|text| !text.trim().is_empty())
+                    .cloned()
+                    .unwrap_or_else(|| words(phase)),
+                icon: locate(&format!("ui/battle ui/ability_icons/{phase}.png")),
+                stats,
+            })
+        };
         let ids = ceo_ids(doc)?;
         let nodes = sections(doc, "CEO_NODE_TABLE_POPULATE")?;
         let thresholds = sections(doc, "CEO_THRESHOLD_TABLE_POPULATE")?;
@@ -243,7 +381,25 @@ impl CampaignCeos<'_> {
                 .flatten()
                 .map(str::to_owned);
             let class_access = class_permissions(slot, &available_permissions);
+            let icon = presentation(4).replace('\\', "/").to_ascii_lowercase();
+            let icon = if icon.starts_with("ui/") {
+                icon
+            } else {
+                format!("ui/ancillaries/{icon}")
+            };
+            // A faction-owned weapon without a battle record (190 Expanded's MTU weapons)
+            // takes its type and classes from the icon, the only place that names it.
+            let icon_weapon = (slot == "weapon"
+                && modes.is_none()
+                && available_permissions.as_slice()
+                    == ["3k_main_ceo_permissions_ancillary_weapon_enable"]
+                && !LEGACY_EQUIPMENT.contains_key(key))
+            .then(|| WeaponType::from_icon(&icon))
+            .flatten();
             let weapon_type = (slot == "weapon").then(|| {
+                if let Some((kind, _)) = icon_weapon {
+                    return kind;
+                }
                 let row = variant("romance").or_else(|| variant("historical"));
                 let melee =
                     row.and_then(|r| tables["melee_weapons"].get(field(r, "primary_melee_weapon")));
@@ -268,28 +424,6 @@ impl CampaignCeos<'_> {
                     .and_then(|r| r.first())
                     .and_then(|n| doc.text(n))
                     .is_some_and(|owner| owner != key);
-            let unavailable = if dynasties {
-                Some("Dynasty Mode equipment")
-            } else if alias {
-                Some("Transfer variant. Choose the matching personal item.")
-            } else if key == "3k_main_ancillary_accessory_the_emperor" || node.is_empty() {
-                Some("Campaign event equipment")
-            } else if slot == "weapon"
-                && available_permissions.as_slice()
-                    == ["3k_main_ceo_permissions_ancillary_weapon_enable"]
-                && !LEGACY_EQUIPMENT.contains_key(key)
-            {
-                // Faction ownership permission can put a weapon in the inventory without
-                // authorizing any character to equip it. Battle data only identifies its type.
-                Some("Requires a character-specific weapon setup")
-            } else if LEGACY_EQUIPMENT.contains_key(key)
-                || (!available_permissions.is_empty()
-                    && (!character_owned || permission.is_some() || !class_access.is_empty()))
-            {
-                None
-            } else {
-                Some("Requires a different character or campaign setup")
-            };
             let classes = LEGACY_EQUIPMENT
                 .get(key)
                 .map(|item| item.classes.as_str())
@@ -300,10 +434,17 @@ impl CampaignCeos<'_> {
                     if slot != "weapon" {
                         return "";
                     }
-                    let weapon = variant("romance")
+                    if let Some((_, classes)) = icon_weapon {
+                        return classes;
+                    }
+                    let (weapon, animation) = variant("romance")
                         .or_else(|| variant("historical"))
-                        .map(|r| field(r, "primary_melee_weapon"))
-                        .unwrap_or("");
+                        .map_or(("", ""), |record| {
+                            (
+                                field(record, "primary_melee_weapon"),
+                                field(record, "man_animation"),
+                            )
+                        });
                     if weapon.contains("staff") || key.contains("ball_mace") {
                         "wood"
                     } else if weapon.contains("_dw")
@@ -314,20 +455,51 @@ impl CampaignCeos<'_> {
                         "wood fire"
                     } else if weapon.contains("_1h") {
                         "earth metal water"
+                    } else if animation.contains("_dw") {
+                        "earth metal"
                     } else {
                         ""
                     }
                 });
-            let icon = presentation(4).replace('\\', "/").to_ascii_lowercase();
-            let icon = if icon.starts_with("ui/") {
-                icon
+            let unavailable = if dynasties {
+                Some("Dynasty Mode equipment")
+            } else if alias {
+                Some("Transfer variant. Choose the matching personal item.")
+            } else if key == "3k_main_ancillary_accessory_the_emperor" || node.is_empty() {
+                Some("Campaign event equipment")
+            } else if slot == "weapon"
+                && available_permissions.as_slice()
+                    == ["3k_main_ceo_permissions_ancillary_weapon_enable"]
+                && (classes.is_empty() || (modes.is_none() && icon_weapon.is_none()))
+                && !LEGACY_EQUIPMENT.contains_key(key)
+            {
+                // Faction-owned weapons can use the normal class rules when their battle
+                // record identifies a weapon family. Some overhaul items lack that record.
+                Some("Weapon class could not be determined in this campaign")
+            } else if LEGACY_EQUIPMENT.contains_key(key)
+                || (!available_permissions.is_empty()
+                    && (!character_owned || permission.is_some() || !class_access.is_empty()))
+            {
+                None
             } else {
-                format!("ui/ancillaries/{icon}")
+                Some("Requires a different character or campaign setup")
             };
             let icon_source = packs
                 .iter()
                 .rposition(|p| p.file(&icon, true).is_some())
                 .unwrap_or(0);
+            // The game's item card shows the `_xlarge` art, beside the icon or in `large/`.
+            let art = icon
+                .strip_suffix(".png")
+                .and_then(|stem| {
+                    let (folder, name) = stem.rsplit_once('/')?;
+                    locate(&format!("{stem}_xlarge.png"))
+                        .or_else(|| locate(&format!("{folder}/large/{name}_xlarge.png")))
+                })
+                .unwrap_or_else(|| (icon_source, icon.clone()));
+            let battle_effect = variant("romance")
+                .or_else(|| variant("historical"))
+                .and_then(contact_effect);
             let title = loc
                 .get(presentation(2))
                 .filter(|s| !s.is_empty())
@@ -352,20 +524,37 @@ impl CampaignCeos<'_> {
                     description,
                     icon,
                     icon_source,
+                    art,
+                    battle_effect,
                     rarity: text(18).into(),
                     removable,
                     modes: supported_modes,
                     sets: Vec::new(),
                     stats: EquipmentStats {
+                        // Transfer and alternate-category items can reuse another CEO's effects.
                         effects: effects
-                            .get(node)
+                            .get(presentation(0))
+                            .or_else(|| effects.get(node))
                             .or_else(|| effects.get(key))
                             .cloned()
                             .unwrap_or_default(),
+                        lines: {
+                            let mut lines: Vec<_> = lines
+                                .get(node)
+                                .or_else(|| lines.get(key))
+                                .into_iter()
+                                .flatten()
+                                .flatten()
+                                .cloned()
+                                .collect();
+                            lines.sort_by_key(|line| line.priority);
+                            lines
+                        },
                         records: (records != battle).then_some(records),
                         battle,
                     },
                     character_owned,
+                    owner: None,
                     permission,
                     classes: classes.into(),
                     unavailable,
@@ -525,11 +714,14 @@ fn battle_stats(variant: &Row, tables: &BTreeMap<&str, BTreeMap<String, Row>>) -
             &mut stats,
             weapon,
             &[
-                ("damage", "Melee damage", ""),
-                ("ap_damage", "Armour-piercing melee damage", ""),
-                ("melee_attack_interval", "Attack interval", " s"),
+                ("damage", "Melee damage - base", ""),
+                ("ap_damage", "Melee damage - armour-piercing", ""),
             ],
         );
+        // As the game shows it: attacks a minute.
+        if let Some(interval) = weapon["melee_attack_interval"].as_f64().filter(|i| *i > 0.) {
+            stats.push(format!("Melee attack rate {}", (60. / interval).round()));
+        }
     }
     if let Some(projectile) = find("missile_weapons", variant, "primary_missile_weapon")
         .and_then(|weapon| find("projectiles", weapon, "default_projectile"))

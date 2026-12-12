@@ -286,5 +286,29 @@
     "family": "bandit",
     "focus": "Infamy and tribute",
     "description": "Build a reputation through conquest and squeeze tributaries through Tribute Halls."
+  },
+  {
+    "name": "Lü Bu",
+    "x": 0,
+    "y": 0,
+    "primary": "#B40100",
+    "secondary": "#967832",
+    "portrait": "3k_main_hero_special_fire_lu_bu",
+    "faction": "3k_main_faction_lu_bu",
+    "family": "194",
+    "focus": "Momentum",
+    "description": "Build Momentum by winning battles with your faction leader, and enslave captives to press on."
+  },
+  {
+    "name": "Sun Ce",
+    "x": 0,
+    "y": 0,
+    "primary": "#9B2421",
+    "secondary": "#CDBDBD",
+    "portrait": "3k_main_hero_special_fire_sun_ce",
+    "faction": "3k_dlc05_faction_sun_ce",
+    "family": "194",
+    "focus": "Reckless Luck",
+    "description": "Press your luck with daring assignments and grow Wu's harbours and fisheries."
   }
 ]

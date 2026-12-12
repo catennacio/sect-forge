@@ -36,6 +36,9 @@ impl Editor {
         entries.sort_by_key(|entry| &entry.name);
         col()
             .gap_3()
+            .child(body(
+                "Some warlord-specific campaign panels and scripted actions are experimental.",
+            ))
             .child(
                 row_ui()
                     .justify_between()
@@ -58,6 +61,7 @@ impl Editor {
                         WarlordFamily::Bandit,
                         WarlordFamily::YellowTurban,
                         WarlordFamily::Nanman,
+                        WarlordFamily::Start194,
                     ]
                     .map(|category| {
                         control(
@@ -100,8 +104,15 @@ impl Editor {
                             .gap_2()
                             .justify_start()
                             .child(
+                                // Fills the card's height beside the name, focus and description.
                                 div()
-                                    .size(px(36.))
+                                    .w(px(64.))
+                                    .min_h(px(64.))
+                                    .map(|mut portrait| {
+                                        portrait.style().align_self =
+                                            Some(gpui::AlignSelf::Stretch);
+                                        portrait
+                                    })
                                     .flex_shrink_0()
                                     .rounded(px(4.))
                                     .overflow_hidden()
@@ -115,9 +126,7 @@ impl Editor {
                                     .items_start()
                                     .child(div().text_color(rgb(PAPER)).child(entry.name.clone()))
                                     .child(caption(entry.focus.clone()).text_color(rgb(MUTED)))
-                                    .when(current, |text| {
-                                        text.child(body(entry.description.clone()))
-                                    }),
+                                    .child(body(entry.description.clone())),
                             )
                             .when(current, |row| row.child(caption("✓").text_color(rgb(GOLD))))
                             .on_click(

@@ -1,5 +1,6 @@
 use super::*;
 use crate::relationships::{Person, Relationship, Roster, Tie};
+use gpui_component::button::ButtonVariants as _;
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -23,10 +24,13 @@ impl Editor {
         if !matches!(self.page, Page::Officers | Page::Relationships) {
             return;
         }
+        self.load_roster_for((self.config.trom_compat, self.config.expanded_compat), cx);
+    }
+
+    pub(super) fn load_roster_for(&mut self, base: (bool, bool), cx: &mut Context<Self>) {
         let Some(game) = self.library.as_ref().map(|l| l.game.clone()) else {
             return;
         };
-        let base = (self.config.trom_compat, self.config.expanded_compat);
         if self.relationship_editor.rosters.contains_key(&base) {
             return;
         }
@@ -56,8 +60,8 @@ impl Editor {
                         .is_some_and(|l| Arc::ptr_eq(&l.game, &game))
                     {
                         s.relationship_editor.rosters.insert(base, Some(result));
-                        cx.notify();
                     }
+                    cx.notify();
                 })
                 .ok();
         })
@@ -66,7 +70,7 @@ impl Editor {
 
     fn person_name(&self, p: &Person, roster: &Roster) -> String {
         match p {
-            Person::Founder => format!("{} {}", self.config.surname, self.config.forename),
+            Person::Founder => self.config.founder.name(),
             Person::Officer(i) => self
                 .config
                 .officers
@@ -106,17 +110,21 @@ impl Editor {
             }
         };
         let query = self.query(cx);
-        let mut people = vec![(
-            Person::Founder,
-            self.person_name(&Person::Founder, roster),
-            "Founder".to_owned(),
-        )];
+        // A new faction has no founder until one is picked in the Roster.
+        let mut people = Vec::new();
+        if !self.config.founder_pending {
+            people.push((
+                Person::Founder,
+                self.person_name(&Person::Founder, roster),
+                "Founder".to_owned(),
+            ));
+        }
         for (i, _) in self.config.officers.iter().enumerate() {
             let p = Person::Officer(i);
             people.push((
                 p.clone(),
                 self.person_name(&p, roster),
-                "Starting officer".into(),
+                "Roster officer".into(),
             ));
         }
         let start = people.len();
@@ -127,7 +135,7 @@ impl Editor {
                 people.push((
                     Person::Historical(k.clone()),
                     recruit.name.clone(),
-                    "Historical starting officer".into(),
+                    "Historical roster officer".into(),
                 ));
             }
         }
@@ -137,7 +145,7 @@ impl Editor {
                 Person::Historical(key.clone()),
                 h.name.clone(),
                 if self.config.historical_officers.contains(key) {
-                    format!("Historical starting officer · {}{age}", h.faction)
+                    format!("Historical roster officer · {}{age}", h.faction)
                 } else {
                     format!("{}{age}", h.faction)
                 },
@@ -171,7 +179,7 @@ impl Editor {
                 }),
             ),
         );
-        let mut pair = row_ui().gap_2().items_start();
+        let mut pair = row_ui().gap_2().items_start().flex_wrap();
         for i in 0..2 {
             let person = state.pair[i].as_ref();
             let title = if state.tie == Tie::Parent {
@@ -194,13 +202,14 @@ impl Editor {
             pair = pair.child(
                 col()
                     .flex_1()
+                    .flex_basis(ui_length(135.))
                     .min_w_0()
                     .gap_1()
                     .child(caption(title))
                     .child(
                         control(format!("relationship-side-{i}"), state.side == i)
                             .justify_start()
-                            .child(name)
+                            .child(div().min_w_0().truncate().child(name))
                             .on_click(cx.listener(move |s, _, window, cx| {
                                 s.relationship_editor.side = i;
                                 s.relationship_editor.error = None;
@@ -218,6 +227,7 @@ impl Editor {
             .child(pair)
             .child(
                 Button::new("add-relationship")
+                    .custom(super::secondary_button(cx))
                     .label("Add relationship")
                     .disabled(state.pair.iter().any(Option::is_none))
                     .on_click(cx.listener(move |s, _, _, cx| {
@@ -234,11 +244,8 @@ impl Editor {
                         else {
                             return;
                         };
-                        match s
-                            .founder_gender()
-                            .context("Wait for the founder portrait to load.")
-                            .and_then(|g| roster.validate(&s.config, g == Gender::Male, &links))
-                        {
+                        let male = s.founder_gender() == Gender::Male;
+                        match roster.validate(&s.config, male, &links) {
                             Ok(()) => {
                                 s.config.relationships = links;
                                 s.relationship_editor.pair[1] = None;
@@ -259,7 +266,10 @@ impl Editor {
             view = view.child(
                 panel()
                     .gap_2()
-                    .child(caption("Starting relationships"))
+                    .child(caption(format!(
+                        "Starting relationships · {}",
+                        self.config.relationships.len()
+                    )))
                     .children(self.config.relationships.iter().enumerate().map(|(i, r)| {
                         row_ui()
                             .gap_2()
@@ -289,7 +299,7 @@ impl Editor {
             .child(
                 div()
                     .id("relationship-settings")
-                    .w(relative(0.41))
+                    .w(relative(0.38))
                     .min_w_0()
                     .overflow_y_scroll()
                     .child(view),
@@ -312,7 +322,7 @@ impl Editor {
                         self.catalog_results(
                             Catalog::Characters,
                             col()
-                                .gap_2()
+                                .gap_1()
                                 .children(people[page.range()].iter().enumerate().map(
                                     |(i, (p, name, desc))| {
                                         let p = p.clone();

@@ -237,18 +237,36 @@ pub fn join(mut records: Vec<u8>, prefix: &[u8], strings: &Strings) -> Result<Ve
 }
 
 pub fn open_world(records: &[u8], marker: usize) -> Result<Vec<u8>> {
-    let end = records
-        .len()
-        .checked_sub(15)
-        .context("Truncated compression record")?;
+    // The world's size follows the data as a full 32-bit integer (190 CE) or, in
+    // some campaigns such as 194 CE, packed into 24 bits.
+    let (end, expected) = [
+        (15, [0x80, 0x28, 0x0c, 0x08]),
+        (14, [0x80, 0x28, 0x0b, 0x18]),
+    ]
+    .into_iter()
+    .find_map(|(length, header)| {
+        let end = records.len().checked_sub(length)?;
+        records[end..].starts_with(&header).then_some((end, length))
+    })
+    .map(|(end, length)| -> Result<(usize, u32)> {
+        let expected = if length == 15 {
+            uint(records, end + 4)?
+        } else {
+            let bytes = records
+                .get(end + 4..end + 7)
+                .context("Truncated CAAB integer")?;
+            u32::from_be_bytes([0, bytes[0], bytes[1], bytes[2]])
+        };
+        Ok((end, expected))
+    })
+    .transpose()?
+    .context("Unexpected campaign compression record")?;
     ensure!(
         records.get(marker) == Some(&0x46)
             && marker + 6 + sized(records, marker + 1)?.0 == end
-            && records[end..].starts_with(&[0x80, 0x28, 0x0c, 0x08])
             && records.ends_with(&[0x46, 0x05, 0x5d, 0, 0, 4, 0]),
         "Unexpected campaign compression record"
     );
-    let expected = uint(records, end + 4)?;
     ensure!(
         expected <= 128 * 1024 * 1024,
         "Campaign world exceeds the supported size"
@@ -655,7 +673,7 @@ pub fn customize(
         "Could not locate the founder's date of birth"
     );
     // Match the opening season and day so the chosen age is reached on turn one.
-    birth[4] = 190 - config.founder_age;
+    birth[4] = 190 - config.founder_age();
     for table in [&mut strings, &mut world_strings] {
         for name in table.values_mut() {
             if name.contains(BASE_KEY) {
@@ -692,7 +710,7 @@ pub fn customize(
             &mut world,
             &mut world_strings,
             mode,
-            config.element(),
+            config.founder.element(),
             class,
         )?;
     }
@@ -761,11 +779,11 @@ mod tests {
     #[test]
     fn founder_keeps_selected_location_age_and_art_in_both_campaign_modes() -> Result<()> {
         let pack = game::template()?;
-        let config = Config {
-            founder_age: MAX_FOUNDER_AGE,
+        let mut config = Config {
             start_region: "3k_main_yizhou_island_capital".into(),
             ..Config::default()
         };
+        config.founder.age = Some(MAX_FOUNDER_AGE);
         let key = config.key();
         let art = FounderArt {
             key: "3k_main_art_set_historical_zheng_jiang_general".into(),

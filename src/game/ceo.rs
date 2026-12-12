@@ -13,6 +13,150 @@ use super::{Game, Localization, localization, open_pack, raw};
 pub(super) const CEO_DATA: &str = "campaigns/ceo_data.ccd";
 const EFFECT_LOC: &str = "text/db/effects__.loc";
 const SET_LOC: &str = "text/db/ceo_equipped_set_bonuses__.loc";
+pub(super) const SCOPE_LOC: &str = "text/db/campaign_effect_scopes__.loc";
+const OPINION_LOC: &str = "text/db/character_relationship_opinion_topics__.loc";
+pub(super) const REPLACEMENT_LOC: &str = "text/db/ui_text_replacements__.loc";
+/// The names of weapons' battle effects and of the unit stats they change.
+const PHASE_LOC: &str = "text/db/special_ability_phases__.loc";
+const STAT_LOC: &str = "text/db/unit_stat_localisations__.loc";
+
+/// One effect as the game's tooltips show it: its text, the condition it applies under on
+/// a second line, its icon, and the game's ordering priority.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EffectLine {
+    pub label: String,
+    pub scope: Option<String>,
+    /// The game's scope key, such as "character_to_force_own", for filtering by scope.
+    pub scope_key: String,
+    /// What the effect changes, such as "Food production", for filtering by effect.
+    pub topic: String,
+    /// The effect's amount, for sorting; None for an effect with no number, such as
+    /// "Enables: Scare".
+    pub value: Option<f32>,
+    pub icon: Option<(usize, String)>,
+    pub priority: i64,
+    /// The battle ability this effect grants, if any.
+    pub ability: Option<String>,
+}
+
+/// Icons and ordering priorities from the game's effects table.
+pub(super) fn effect_details(
+    packs: &[&Pack],
+) -> Result<BTreeMap<String, (Option<(usize, String)>, i64)>> {
+    let Some((game, overlays)) = packs.split_first() else {
+        return Ok(BTreeMap::new());
+    };
+    let source = crate::unlocks::Sources::new(game, overlays.iter().copied());
+    Ok(source
+        .effective("effects", &["effect"])?
+        .into_iter()
+        .map(|row| {
+            let path = format!(
+                "ui/campaign ui/effect_bundles/{}",
+                super::field(&row, "icon")
+            );
+            let icon = packs
+                .iter()
+                .rposition(|pack| pack.file(&path, false).is_some())
+                .map(|index| (index, path));
+            let priority = row["priority"].as_i64().unwrap_or_default();
+            (super::field(&row, "effect").to_owned(), (icon, priority))
+        })
+        .collect())
+}
+
+/// An effect line with the game's own wording for its scope, such as "(when commanding)".
+pub(super) fn effect_line(
+    template: &str,
+    value: f32,
+    scope: &str,
+    labels: &Localization,
+    details: Option<&(Option<(usize, String)>, i64)>,
+) -> Option<EffectLine> {
+    let label = replace_terms(&format_effect(template, value, "")?, labels);
+    let text = effect_text(template);
+    let numeric = text.contains("%n") || text.contains("%+n");
+    let amount = numeric.then_some(value).filter(|v| v.is_finite());
+    let topic = super::career_search::effect_topic(template)
+        .map(|topic| replace_terms(&topic, labels))
+        .unwrap_or_else(|| label.clone());
+    // The game shows no scope line for effects on the character itself.
+    if scope == "character_to_character_own" {
+        let (icon, priority) = details.cloned().unwrap_or((None, 0));
+        return Some(EffectLine {
+            label,
+            scope: None,
+            scope_key: scope.to_owned(),
+            topic,
+            value: amount,
+            icon,
+            priority,
+            ability: None,
+        });
+    }
+    let scope_key = scope.to_owned();
+    let scope = labels
+        .get(&format!("campaign_effect_scopes_localised_text_{scope}"))
+        .map(|text| strip_markup(&replace_terms(text, labels)))
+        .filter(|text| !text.trim().is_empty())
+        .or_else(|| {
+            let fallback = format_effect(template, value, scope)?;
+            let context = fallback.strip_prefix(&label)?.trim_start_matches(" · ");
+            (!context.is_empty()).then(|| format!("({context})"))
+        });
+    let (icon, priority) = details.cloned().unwrap_or((None, 0));
+    Some(EffectLine {
+        label,
+        scope,
+        scope_key,
+        topic,
+        value: amount,
+        icon,
+        priority,
+        ability: None,
+    })
+}
+
+/// Fills the game's {{tr:...}} placeholders from its text replacements.
+fn replace_terms(text: &str, labels: &Localization) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("{{tr:") {
+        out.push_str(&rest[..start]);
+        let Some(end) = rest[start..].find("}}") else {
+            break;
+        };
+        let term = &rest[start + 5..start + end];
+        match labels.get(&format!("ui_text_replacements_localised_text_{term}")) {
+            Some(value) => out.push_str(&strip_markup(value)),
+            None => out.push_str(&rest[start..start + end + 2]),
+        }
+        rest = &rest[start + end + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Removes the game's [[col:...]] and similar text markup.
+pub(super) fn strip_markup(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("[[") {
+        out.push_str(&rest[..start]);
+        match rest[start..].find("]]") {
+            Some(end) => rest = &rest[start + end + 2..],
+            None => {
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    // The game's text writes line breaks as an escaped "\n".
+    out.replace("\\\\n", "\n")
+        .replace("\\n", "\n")
+        .trim()
+        .to_owned()
+}
 
 pub(crate) struct CampaignCeos<'a> {
     pub(super) doc: Document,
@@ -98,7 +242,16 @@ impl Game {
                 .find(|p| p.file(CEO_DATA, false).is_some()),
         )?;
         let mut loc = Localization::new();
-        for path in [super::CEO_LOC, EFFECT_LOC, SET_LOC] {
+        for path in [
+            super::CEO_LOC,
+            EFFECT_LOC,
+            SET_LOC,
+            SCOPE_LOC,
+            OPINION_LOC,
+            REPLACEMENT_LOC,
+            PHASE_LOC,
+            STAT_LOC,
+        ] {
             if packs[1..].iter().any(|p| p.file(path, false).is_some()) {
                 continue;
             }
@@ -128,6 +281,11 @@ impl Game {
                     key.starts_with("ceo_nodes_")
                         || key.starts_with("ceo_equipped_set_bonuses_")
                         || key.starts_with("effects_description_")
+                        || key.starts_with("campaign_effect_scopes_")
+                        || key.starts_with("ui_text_replacements_")
+                        || key.starts_with("character_relationship_opinion_topics_")
+                        || key.starts_with("special_ability_phases_onscreen_name_")
+                        || key.starts_with("unit_stat_localisations_onscreen_name_")
                 }));
             }
         }
@@ -203,7 +361,7 @@ pub(super) fn map_ceo_effects<'a, T: PartialEq>(
     result
 }
 
-fn format_effect(template: &str, value: f32, scope: &str) -> Option<String> {
+pub(super) fn format_effect(template: &str, value: f32, scope: &str) -> Option<String> {
     let template = template.trim();
     if template.is_empty() || template.starts_with("[HIDDEN]") {
         return None;
@@ -249,9 +407,8 @@ fn format_effect(template: &str, value: f32, scope: &str) -> Option<String> {
 }
 
 pub(super) fn effect_text(template: &str) -> String {
-    let mut label = template
-        .replace("[[b]]", "")
-        .replace("[[/b]]", "")
+    // Bold and colour markup, as "Armour: [[col:ability_fire_foreground]]Vanguard[[/col]]".
+    let mut label = strip_markup(template)
         .replace("{{tr:military_supplies}}", "military supplies")
         .replace("{{tr:public_order}}", "public order");
     if label.contains("{{tr:3k_general_type_") {
@@ -260,12 +417,24 @@ pub(super) fn effect_text(template: &str) -> String {
             label = label.replace(&format!("{{{{tr:3k_general_type_{element}}}}}"), name);
         }
     }
+    // The game's "Armour: Vanguard" lets the character wear another class's armour.
+    if let Some(class) = label.strip_prefix("Armour: ") {
+        label = format!("Can wear {} armour", class.trim());
+    }
     label
 }
 
 #[cfg(test)]
 mod tests {
     use super::format_effect;
+
+    #[test]
+    fn armour_effects_read_as_what_the_character_can_wear() {
+        assert_eq!(
+            super::effect_text("Armour: [[col:ability_fire_foreground]]Vanguard[[/col]]"),
+            "Can wear Vanguard armour"
+        );
+    }
 
     #[test]
     fn trait_effects_expand_values_and_keep_their_campaign_scope() {

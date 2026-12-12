@@ -78,12 +78,13 @@ impl<'a> Sources<'a> {
                 .with_context(|| format!("Missing {id} in {table}"))
         };
         let faction = find("factions", "key", &donor.faction)?;
+        let campaign = donor.family.source_campaign();
         let junction = self
             .rows("frontend_faction_to_frontend_faction_leaders")?
             .into_iter()
             .find(|row| {
                 field(row, "frontend_faction") == donor.faction
-                    && field(row, "campaign_key") == CAMPAIGN
+                    && field(row, "campaign_key") == campaign
             })
             .map(Ok)
             .unwrap_or_else(|| {
@@ -92,9 +93,11 @@ impl<'a> Sources<'a> {
                     .into_iter()
                     .find(|row| {
                         field(row, "frontend_faction") == donor.faction
-                            && field(row, "campaign_key") == CAMPAIGN
+                            && field(row, "campaign_key") == campaign
                     })
-                    .with_context(|| format!("{} has no 190 CE entry in the game data", donor.name))
+                    .with_context(|| {
+                        format!("{} has no {campaign} entry in the game data", donor.name)
+                    })
             })?;
         let leader = find(
             "frontend_faction_leaders",
@@ -112,6 +115,12 @@ impl<'a> Sources<'a> {
                 groups.iter().find(|row| {
                     field(row, "faction_key") == donor.faction
                         && field(row, "optional_campaign_key").is_empty()
+                })
+            })
+            .or_else(|| {
+                groups.iter().find(|row| {
+                    field(row, "faction_key") == donor.faction
+                        && field(row, "optional_campaign_key") == campaign
                 })
             })
             .map(|row| field(row, "faction_group_key").to_owned())
@@ -382,6 +391,13 @@ impl<'a> Sources<'a> {
                 )],
             ),
             (
+                "3k_main_faction_lu_bu",
+                &[(
+                    "dlc05_new_year/3k_dlc05_campaign_lu_bu_features",
+                    "lu_bu_features",
+                )],
+            ),
+            (
                 "3k_dlc06_faction_nanman_king_meng_huo",
                 &[(
                     "dlc06_faction_nanman_king_meng_huo_features",
@@ -412,7 +428,12 @@ impl<'a> Sources<'a> {
             .find(|(faction, _)| *faction == donor.faction)
             .map_or(&[][..], |(_, scripts)| *scripts);
         for (index, (file, singleton)) in scripts.iter().enumerate() {
-            let path = format!("script/campaign/_shared/{file}.lua");
+            // Scripts outside the shared folder name their campaign folder.
+            let path = if file.contains('/') {
+                format!("script/campaign/{file}.lua")
+            } else {
+                format!("script/campaign/_shared/{file}.lua")
+            };
             let mut script = String::from_utf8(raw(self.file(&path), &path)?)?;
             let original = format!("\"{}\"", donor.faction);
             ensure!(
@@ -470,7 +491,10 @@ pub fn startpos(bytes: &[u8], generated: &[u8], donor: &Warlord, key: &str) -> R
     let destination = Document::read(&open_world(&target.data, marker)?)?;
     let origin = source.record("FACTION", 1, &donor.faction)?;
     let faction = destination.record("FACTION", 1, key)?;
-    destination.record("FACTION", 1, &donor.faction)?;
+    // A 194 CE leader's faction, such as Sun Ce's, may not exist yet in 190 CE.
+    if donor.family.source_campaign() == CAMPAIGN {
+        destination.record("FACTION", 1, &donor.faction)?;
+    }
     let mut edit = Edit::new(&destination);
     for kind in [
         "FACTION_RELIGION_MANAGER",

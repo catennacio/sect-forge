@@ -1,26 +1,31 @@
 use std::ops::Range;
 
-use super::{Editor, caption, col};
+use super::{Editor, caption, col, matches_text};
 use crate::game::TraitCategory;
-use gpui::{Context, Div, prelude::*};
+use gpui::{AnyElement, Context, Div, SharedString, Window, prelude::*};
 use gpui_component::{
-    Sizable,
+    IndexPath, Sizable,
     button::Button,
     menu::{DropdownMenu, PopupMenuItem},
+    select::{SearchableVec, Select, SelectEvent, SelectItem, SelectState},
 };
 
-pub(super) fn filter_menu<T: Copy + Eq + 'static>(
+pub(super) fn filter_menu<T: Copy + Eq + 'static, L: Into<SharedString>>(
     title: &'static str,
-    choices: Vec<(T, &'static str)>,
+    choices: Vec<(T, L)>,
     selected: T,
     select: fn(&mut Editor, T),
     cx: &Context<Editor>,
 ) -> Div {
+    let choices: Vec<(T, SharedString)> = choices
+        .into_iter()
+        .map(|(value, label)| (value, label.into()))
+        .collect();
     let current = choices
         .iter()
         .find(|(value, _)| *value == selected)
-        .unwrap()
-        .1;
+        .map(|(_, label)| label.clone())
+        .unwrap_or_default();
     let editor = cx.weak_entity();
     col().gap_1().child(caption(title)).child(
         Button::new(title)
@@ -29,7 +34,8 @@ pub(super) fn filter_menu<T: Copy + Eq + 'static>(
             .label(current)
             .dropdown_caret(true)
             .dropdown_menu(move |mut menu, _, _| {
-                for &(value, label) in &choices {
+                for (value, label) in &choices {
+                    let (value, label) = (*value, label.clone());
                     let editor = editor.clone();
                     menu = menu.item(
                         PopupMenuItem::new(label)
@@ -46,16 +52,6 @@ pub(super) fn filter_menu<T: Copy + Eq + 'static>(
                 menu.scrollable(true)
             }),
     )
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum CatalogView {
-    List,
-    Grid,
-}
-
-impl CatalogView {
-    pub const ALL: [(Self, &'static str); 2] = [(Self::List, "List"), (Self::Grid, "Grid")];
 }
 
 pub(super) const TRAIT_CATEGORIES: [(TraitCategory, &str, u32); 7] = [
@@ -82,6 +78,7 @@ pub(super) enum Catalog {
     Careers,
     Skills,
     Equipment,
+    Units,
     Workshop,
     Characters,
 }
@@ -94,16 +91,20 @@ impl Catalog {
             Self::Careers => "careers",
             Self::Skills => "skills",
             Self::Equipment => "items",
+            Self::Units => "units",
             Self::Workshop => "packs",
             Self::Characters => "characters",
         }
     }
 
-    pub fn page_size(self, view: CatalogView) -> usize {
+    /// Results per page. Portraits, traits, careers and equipment scroll as one list.
+    pub fn page_size(self) -> usize {
         match self {
-            Self::Portraits => 60,
-            Self::Careers | Self::Traits if view == CatalogView::Grid => 60,
-            _ => 40,
+            Self::Portraits | Self::Traits | Self::Careers | Self::Skills | Self::Equipment => {
+                usize::MAX
+            }
+            Self::Units => 60,
+            Self::Workshop | Self::Characters => 40,
         }
     }
 }
@@ -136,6 +137,14 @@ impl CatalogPage {
         let range = self.range();
         if range.is_empty() {
             return format!("0 {label}");
+        }
+        if self.pages <= 1 {
+            let label = if self.length == 1 {
+                label.strip_suffix('s').unwrap_or(label)
+            } else {
+                label
+            };
+            return format!("{} {label}", self.length);
         }
         format!(
             "{}–{} of {} {label}",
@@ -172,24 +181,26 @@ impl CatalogPage {
 
 #[cfg(test)]
 mod tests {
-    use super::{Catalog, CatalogPage, CatalogView};
+    use super::{Catalog, CatalogPage};
 
     #[test]
     fn page_sizes_follow_the_results_layout() {
-        for view in [CatalogView::List, CatalogView::Grid] {
-            let expected = if view == CatalogView::List { 40 } else { 60 };
-            for catalog in [Catalog::Traits, Catalog::Careers] {
-                let size = catalog.page_size(view);
-                assert_eq!(size, expected);
-                assert_eq!(
-                    CatalogPage::new(1, size, 122).range(),
-                    expected..2 * expected
-                );
-            }
-            assert_eq!(Catalog::Portraits.page_size(view), 60);
-            for catalog in [Catalog::Equipment, Catalog::Workshop, Catalog::Characters] {
-                assert_eq!(catalog.page_size(view), 40);
-            }
+        for catalog in [
+            Catalog::Portraits,
+            Catalog::Traits,
+            Catalog::Careers,
+            Catalog::Equipment,
+        ] {
+            let page = CatalogPage::new(3, catalog.page_size(), 1375);
+            assert_eq!(page.range(), 0..1375);
+            assert_eq!(
+                page.summary(catalog.label()),
+                format!("1375 {}", catalog.label())
+            );
+        }
+        for catalog in [Catalog::Workshop, Catalog::Characters] {
+            assert_eq!(catalog.page_size(), 40);
+            assert_eq!(CatalogPage::new(1, 40, 122).range(), 40..80);
         }
     }
 
@@ -212,4 +223,59 @@ mod tests {
             assert!(buttons.len() <= 7);
         }
     }
+}
+
+#[derive(Clone)]
+pub(super) struct Choice {
+    pub(super) key: String,
+    pub(super) label: String,
+    pub(super) search: String,
+}
+
+impl SelectItem for Choice {
+    type Value = String;
+
+    fn title(&self) -> SharedString {
+        self.label.clone().into()
+    }
+
+    fn value(&self) -> &String {
+        &self.key
+    }
+
+    fn matches(&self, query: &str) -> bool {
+        matches_text(query, &[&self.label, &self.search])
+    }
+}
+
+pub(super) fn choose(
+    window: &mut Window,
+    cx: &mut Context<Editor>,
+    id: String,
+    options: Vec<Choice>,
+    current: &str,
+    placeholder: &'static str,
+    on_change: impl Fn(&mut Editor, &str, &mut Context<Editor>) + 'static,
+) -> AnyElement {
+    let selected = options
+        .iter()
+        .position(|choice| choice.key == current)
+        .map(IndexPath::new);
+    let editor = cx.weak_entity();
+    let picker = window.use_keyed_state(SharedString::from(id), cx, move |window, cx| {
+        cx.subscribe(
+            &cx.entity(),
+            move |_, _, event: &SelectEvent<SearchableVec<Choice>>, cx| {
+                if let SelectEvent::Confirm(Some(key)) = event {
+                    let _ = editor.update(cx, |this, cx| on_change(this, key, cx));
+                }
+            },
+        )
+        .detach();
+        SelectState::new(SearchableVec::new(options), selected, window, cx).searchable(true)
+    });
+    Select::new(&picker)
+        .placeholder(placeholder)
+        .w_full()
+        .into_any_element()
 }

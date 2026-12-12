@@ -24,6 +24,7 @@ local starting_building = "__START_BUILDING__"
 local sect_mode = __SECT_MODE__
 local is_cult = __IS_CULT__
 local is_warlord = __IS_WARLORD__
+local starting_gold = __STARTING_GOLD__
 local hepu = "3k_main_hepu_capital"
 local base_value = faction_key .. "_base"
 local growth_turn = faction_key .. "_growth_turn"
@@ -205,6 +206,24 @@ local function equip_starting_ancillaries(owner, leader, starting_ancillaries)
     end
 end
 
+-- A granted permission doesn't always stick on the opening turn, and nothing in the
+-- game grants it again. Without it, a worn personal item shows as non-equippable.
+local function keep_starting_permissions(character, items)
+    if not character or character:is_null_interface() or character:is_dead() then return end
+    local personal_inventory
+    for _, item in ipairs(items) do
+        local key, category, permission = item[1], item[2], item[4]
+        if permission ~= "" then
+            local slot = ancillaries:get_valid_slot_for_category(character, category)
+            local equipped = slot and slot:equipped_ceo()
+            if equipped and not equipped:is_null_interface() and equipped:ceo_data_key() == key then
+                personal_inventory = personal_inventory or cm:modify_character(character):ceo_management()
+                personal_inventory:add_scripted_permission(permission)
+            end
+        end
+    end
+end
+
 local function set_starting_traits(character, traits)
     if #traits == 0 then return end
     local modify = cm:modify_character(character):ceo_management()
@@ -225,6 +244,20 @@ local function run_starting_step(label, step, ...)
     local ok, error_message = pcall(step, ...)
     if not ok then
         script_error("Sect Forge (" .. faction_key .. ") could not " .. label .. ": " .. tostring(error_message))
+    end
+end
+
+local function keep_court_permissions(owner)
+    if owner:has_faction_leader() then
+        run_starting_step("keep the founder's equipment permissions", keep_starting_permissions,
+            owner:faction_leader(), starting_ancillaries)
+    end
+    for _, officer in ipairs(starting_officers) do
+        local character = cm:query_model():character_for_template(officer[1])
+        if character and not character:is_null_interface() and #officer[5] > 0 then
+            run_starting_step("keep equipment permissions for " .. officer[1], keep_starting_permissions,
+                character, officer[5])
+        end
     end
 end
 
@@ -256,7 +289,7 @@ local function restore_opening_skills(character, plan)
         local purchase = plan.purchases[index]
         if not purchase then
             local log = ModLog or output
-            log("[SectForge] Historical skills restored for " .. template
+            log("[SectForge] Opening skills bought for " .. template
                 .. " with " .. plan.unspent .. " points left")
             return
         end
@@ -560,6 +593,7 @@ cm:add_first_tick_callback(function()
     end
     reconcile_base()
     restore_founder_family_chance(owner)
+    keep_court_permissions(owner)
     if is_warlord then return end
     update_influence_effects()
     if not is_cult then establish_initial_contacts(owner) end
@@ -572,6 +606,16 @@ end)
 cm:add_first_tick_callback_new(function()
     local owner = faction()
     if not owner or owner:is_null_interface() or owner:is_dead() then return end
+    if starting_gold then
+        -- Runs once, on a new campaign only: saves keep whatever the treasury became.
+        local difference = starting_gold - owner:treasury()
+        if difference > 0 then
+            cm:modify_faction(faction_key):increase_treasury(difference)
+        elseif difference < 0 then
+            cm:modify_faction(faction_key):decrease_treasury(-difference)
+        end
+        output("[SectForge] " .. faction_key .. " starting treasury=" .. starting_gold)
+    end
     if start_preplaced then run_starting_step("clear the starting settlement", vacate_starting_city, owner) end
     if expanded_start then run_starting_step("deploy the starting army", deploy_expanded_army, owner) end
     if not is_warlord then cm:modify_faction(faction_key):set_tech_research_cooldown(0) end
@@ -619,6 +663,7 @@ cm:add_first_tick_callback_new(function()
         cm:callback(function()
             local owner = faction()
             if not owner or owner:is_null_interface() or owner:is_dead() then return end
+            keep_court_permissions(owner)
             if owner:has_faction_leader() then
                 run_starting_step("check founder legendary status", update_starting_legendary, owner:faction_leader())
             end

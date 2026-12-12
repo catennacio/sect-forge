@@ -36,10 +36,7 @@ fn copy_installed_historical_officer_builds() -> Result<()> {
         let attributes = ceos.attributes()?;
         let skills = game.skill_trees(overlays.as_slice().as_flattened())?;
         let builds = ceos.historical_builds(&equipment, Some(&skills))?;
-        let budgets = super::skill_trees::rank_budgets(&unlocks::Sources::new(
-            &game.pack,
-            overlays.into_iter().flatten(),
-        ))?;
+        let budgets = skills.rank_points.clone();
         assert_eq!(budgets[&1], 0);
         assert_eq!(budgets[&rank], rank - 1);
         let mut config = Config {
@@ -163,19 +160,21 @@ fn copy_installed_historical_officer_builds() -> Result<()> {
                     assert!(starting <= intended);
                     deferred += intended - starting;
                 }
-                if let Some(balance) = expected_balance {
+                // Every officer spends the points their rank awards on their chosen nodes,
+                // keeping only a copied opening build's own balance.
+                let budget = i64::from(budgets[&officer.starting_rank.unwrap_or(1)]);
+                let balance = budget - deferred;
+                if let Some(expected) = expected_balance {
+                    assert_eq!(balance, expected, "{key} {mode:?}");
+                }
+                if deferred > 0 {
                     assert!(
                         rules.contains(&format!(
-                            "[\"{key}\"] = {{ [\"historical\"] = {{ unspent = {balance}"
+                            "[\"{}\"] = {{ unspent = {balance}",
+                            mode.key()
                         )),
                         "missing plan for {trom} {expanded} {key} {mode:?}"
                     );
-                    assert_eq!(
-                        deferred,
-                        i64::from(budgets[&officer.starting_rank.unwrap()] - balance)
-                    );
-                } else {
-                    assert_eq!(deferred, 0);
                 }
             }
         }
@@ -257,6 +256,28 @@ fn check_character_catalog(
                 || t.key == "3k_ytr_ceo_trait_physical_wound")
     );
     let items = data.equipment()?;
+    for (book, bonus) in [
+        ("earth", "+10 resolve"),
+        ("heaven", "+10 expertise"),
+        ("people", "+10 authority"),
+    ] {
+        let item = &items[&format!("3k_ytr_ancillary_accessory_book_of_{book}")];
+        assert!(item.stats.effects.iter().any(|effect| effect == bonus));
+    }
+    if expanded {
+        assert!(
+            items["3k_main_ancillary_weapon_crossbow_common"]
+                .stats
+                .effects
+                .iter()
+                .any(|effect| effect == "+10 cunning")
+        );
+        for rarity in ["refined", "exceptional", "unique"] {
+            let item = &items[&format!("3k_main_ancillary_weapon_sword_and_shield_{rarity}")];
+            assert!(item.fits("metal") && !item.fits("wood"));
+        }
+        assert!(!items["3k_mtu_ancillary_weapon_invincible"].fits("wood"));
+    }
     let stats = data.attributes()?;
     for (class, ..) in CLASSES {
         let mut build = CharacterBuild {
@@ -266,12 +287,14 @@ fn check_character_catalog(
         for mode in Mode::ALL {
             let base = BTreeMap::new();
             for gender in [None, Some(false), Some(true)] {
-                let initial = stats.preview(&build, gender, false, &base, mode, &items, None)?;
+                let initial =
+                    stats.preview(&build, gender, false, &base, mode, &items, None, false)?;
                 let reference = stats.class_defaults(build.element(), gender, false, mode)?;
                 assert_eq!(reference.map(|v| v as f64), initial.base);
                 let legendary_reference =
                     stats.class_defaults(build.element(), gender, true, mode)?;
-                let legendary = stats.preview(&build, gender, true, &base, mode, &items, None)?;
+                let legendary =
+                    stats.preview(&build, gender, true, &base, mode, &items, None, false)?;
                 assert_eq!(legendary_reference.map(|v| v as f64), legendary.base);
                 assert!(initial.total.iter().all(|v| v.is_finite() && *v >= 5.));
                 if trom && class == "3k_general_wood" && gender.is_none() {
@@ -288,7 +311,7 @@ fn check_character_catalog(
                     let custom = BTreeMap::from([(Attribute::Resolve, 197)]);
                     assert_eq!(
                         stats
-                            .preview(&build, gender, true, &custom, mode, &items, None)?
+                            .preview(&build, gender, true, &custom, mode, &items, None, false)?
                             .base[2],
                         197.
                     );
@@ -308,7 +331,16 @@ fn check_character_catalog(
             .insert("mount".into(), "3k_main_ancillary_mount_red_hare".into());
         let boosted = BTreeMap::from([(Attribute::Resolve, 197)]);
         for mode in Mode::ALL {
-            let picked = stats.preview(&build, Some(false), false, &boosted, mode, &items, None)?;
+            let picked = stats.preview(
+                &build,
+                Some(false),
+                false,
+                &boosted,
+                mode,
+                &items,
+                None,
+                false,
+            )?;
             assert!(!picked.rolled_traits);
             if !trom && !expanded {
                 assert_eq!(picked.traits, [6., 0., 2., 0., 0.]);
@@ -317,7 +349,7 @@ fn check_character_catalog(
                 if class == "3k_general_wood" {
                     assert_eq!(picked.gear, [0., 3., 4., 17., 0.]);
                     let override_legendary =
-                        stats.preview(&build, None, true, &boosted, mode, &items, None)?;
+                        stats.preview(&build, None, true, &boosted, mode, &items, None, false)?;
                     assert_eq!(override_legendary.base[2], 197.);
                 }
             }
@@ -432,6 +464,8 @@ fn export_against_installed_campaigns() -> Result<()> {
     let sample: Config = serde_json::from_str(include_str!("../../configs/white_lotus.json"))?;
     assert!(!sample.adult_historical_recruits);
     const SPEAR: &str = "3k_ironic_ancillary_weapon_pang_de_spear_unique";
+    const YOUNG_DRAGON: &str = "3k_mtu_ancillary_weapon_young_dragon";
+    const CLEAVER: &str = "3k_main_ancillary_weapon_cleaver_of_mountains_unique";
     const PROGRESSION: &str = "script/campaign/_shared/3k_campaign_progression_extended.lua";
     const LIU_BEI: &str = "3k_main_template_historical_liu_bei_hero_earth";
     const GONGSUN_ZAN: &str = "3k_main_template_historical_gongsun_zan_hero_fire";
@@ -477,13 +511,13 @@ fn export_against_installed_campaigns() -> Result<()> {
         assert!(liu.male && liu.age.is_some() && !liu.faction.is_empty());
         // 190 - 49 coincides with a donor identifier.
         let mut config = Config {
-            founder_age: 49,
             historical_officers: [EMPRESS_HE, GUAN_YU, DENG_AI, LIU_CHENG, CAO_PI]
                 .map(str::to_owned)
                 .into(),
             adult_historical_recruits: true,
             officers: vec![crate::config::Officer {
                 starting_rank: None,
+                voice: None,
                 surname: "He".into(),
                 forename: "Qing".into(),
                 title: String::new(),
@@ -537,11 +571,13 @@ fn export_against_installed_campaigns() -> Result<()> {
             expanded_compat,
             ..sample.clone()
         };
-        config.character.starting_traits = vec![
+        config.founder.age = Some(49);
+        config.founder.character.starting_traits = vec![
             COMMITTED.into(),
             "3k_main_ceo_trait_physical_one-eyed".into(),
         ];
         config
+            .founder
             .starting_ancillaries
             .insert("armour".into(), ZHAO_ARMOUR.into());
         for mode in Mode::ALL {
@@ -556,7 +592,7 @@ fn export_against_installed_campaigns() -> Result<()> {
                 .choices(zhao, starting, None, mode, 1)
                 .find(|(key, _)| *key != starting.skill())
                 .context("Replacement starting skill")?;
-            config.character.skill_trees.insert(
+            config.founder.character.skill_trees.insert(
                 mode,
                 SkillTree {
                     starting_points: BTreeMap::new(),
@@ -590,19 +626,29 @@ fn export_against_installed_campaigns() -> Result<()> {
                 },
             );
         }
-        let mut empress = Config::default().founder_as_officer(true);
+        let mut empress = Config::default().founder;
+        empress.female = true;
         empress.subtype = "3k_general_earth".into();
         empress.art_set = empress.default_portrait().into();
         empress
             .starting_ancillaries
             .insert("armour".into(), EMPRESS_ARMOUR.into());
         config.officers.push(empress);
+        let weapon = if trom_compat {
+            YOUNG_DRAGON
+        } else if expanded_compat {
+            SPEAR
+        } else {
+            CLEAVER
+        };
+        config
+            .founder
+            .starting_ancillaries
+            .insert("weapon".into(), weapon.into());
         if expanded_compat {
             config.start_region = "ironic_region_lelang_capital".into();
             config
-                .starting_ancillaries
-                .insert("weapon".into(), SPEAR.into());
-            config
+                .founder
                 .starting_ancillaries
                 .insert("accessory".into(), BOOK_OF_HEAVEN.into());
             config.officers[0]
@@ -610,15 +656,17 @@ fn export_against_installed_campaigns() -> Result<()> {
                 .insert("weapon".into(), BLUE_BLADE.into());
         }
         const RED_HARE: &str = "3k_main_ancillary_mount_red_hare";
-        config.character.art_set = "3k_main_art_set_historical_zhao_yun_general".into();
+        config.founder.character.art_set = "3k_main_art_set_historical_zhao_yun_general".into();
         config.officers[0]
             .starting_ancillaries
             .insert("mount".into(), RED_HARE.into());
+        config.starting_gold = Some(12_345);
         let key = config.key();
         let region = config.start_region.clone();
         let pack = game::open_pack(&build(&game, config.clone(), out.path(), |_| {})?)?;
         let rules =
             String::from_utf8(raw(&pack, &format!("script/campaign/mod/{key}_rules.lua"))?)?;
+        assert!(rules.contains("local starting_gold = 12345"));
         for historical in [EMPRESS_HE, GUAN_YU, DENG_AI, LIU_CHENG] {
             assert!(rules.contains(&format!(
                 "{{\"{historical}\", \"{}\"}}",
@@ -720,7 +768,7 @@ fn export_against_installed_campaigns() -> Result<()> {
             let founder = world.record("PERSISTENT_CHARACTER", 10, &format!("{key}_leader"))?;
             let founder_tree = super::skill_trees::tree_key(&format!("{key}_leader"), mode);
             let officer_tree = super::skill_trees::tree_key(&officer_key, mode);
-            let preset = skill_catalog.resolve(&config.skill_trees[&mode], mode, 1)?;
+            let preset = skill_catalog.resolve(&config.founder.skill_trees[&mode], mode, 1)?;
             let saved = world.one(founder, "CAMPAIGN_SKILLS")?;
             assert_eq!(world.text(&saved.fields()[1]), Some(founder_tree.as_str()));
             let learned = world.one(saved, "CAMPAIGN_SKILLS_BLOCK")?;
@@ -731,7 +779,7 @@ fn export_against_installed_campaigns() -> Result<()> {
                     .filter_map(|group| world.text(&group[0]))
                     .collect::<Vec<_>>(),
                 preset
-                    .starting(mode, &config.skill_trees[&mode])
+                    .starting(mode, &config.founder.skill_trees[&mode])
                     .map(|(_, skill)| skill)
                     .collect::<Vec<_>>()
             );
@@ -915,8 +963,10 @@ fn export_against_installed_campaigns() -> Result<()> {
             );
         }
         assert!(rules.contains(&format!(r#"{{"{ZHAO_ARMOUR}", "3k_main_ceo_category_ancillary_armour", true, "3k_main_ceo_permissions_ancillary_armour_character_specific_zhao_yun"}}"#)));
+        assert!(rules.contains(&format!(
+            r#"{{"{weapon}", "3k_main_ceo_category_ancillary_weapon", false, ""}}"#
+        )));
         if expanded_compat {
-            assert!(rules.contains(SPEAR));
             let [_, characters] = expanded::packs(&game::workshop_packs())?;
             let native = String::from_utf8(raw(&game::open_pack(&characters)?, PROGRESSION)?)?;
             let generated = String::from_utf8(raw(&pack, PROGRESSION)?)?;

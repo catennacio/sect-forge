@@ -1,6 +1,6 @@
 [package]
 name = "sect-forge"
-version = "0.38.6"
+version = "0.43.2"
 edition = "2024"
 default-run = "sect-forge"
 
@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 [features]
 default = ["desktop"]
-desktop = ["dep:async-channel", "dep:fastrand", "dep:gpui", "dep:gpui-component", "dep:raw-window-handle", "dep:rfd", "dep:windows-sys"]
+desktop = ["dep:async-channel", "dep:fastrand", "dep:gpui", "dep:gpui-component", "dep:raw-window-handle", "dep:rfd", "dep:rodio", "dep:windows-sys", "dep:ww2ogg"]
 
 [dependencies]
 anyhow = "1"
@@ -32,6 +32,7 @@ png = "0.18"
 raw-window-handle = { version = "0.6", optional = true }
 regex = "1"
 rfd = { version = "0.15.4", optional = true }
+rodio = { version = "0.21.1", optional = true, default-features = false, features = ["playback", "vorbis"] }
 ron = "0.8"
 rpfm_lib = { version = "=5.3.3", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -41,10 +42,15 @@ steamlocate = "2.1"
 tempfile = "3"
 unicode-normalization = "0.1"
 uuid = { version = "1", features = ["serde", "v4", "v5"] }
+ww2ogg = { version = "0.1.0", optional = true }
 xmltree = "0.11"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", optional = true, features = ["Win32_Networking_WinHttp"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Core Text rendering needs font-kit on macOS; runtime shaders avoid requiring Xcode's Metal Toolchain.
+gpui = { version = "=0.2.2", optional = true, default-features = false, features = ["font-kit", "runtime_shaders"] }
 
 [build-dependencies]
 embed-resource = "=3.0.12"
@@ -58,3 +64,9 @@ opt-level = 0
 
 [profile.dev.package.liblzma-sys]
 opt-level = 3
+
+# A copy of gpui 0.2.2 that shows tooltips without a delay, hides them as soon as
+# the pointer leaves, and receives middle-button drags on macOS (changes marked
+# "Sect Forge" in vendor/gpui).
+[patch.crates-io]
+gpui = { path = "vendor/gpui" }
