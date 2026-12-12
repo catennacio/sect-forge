@@ -643,14 +643,24 @@ impl Config {
     }
 
     pub fn filename(&self) -> String {
+        // The leading `!`s sort the pack ahead of the TROM (`@…`) and 190 Expanded (`!!…`)
+        // packs it overrides.
         let key = self.key();
+        let name = key.strip_prefix("sects_").unwrap_or(&key);
         if self.expanded_compat {
-            format!("!!!{key}_190_expanded.pack")
+            format!("!!!tw3k_fc_{name}_190e.pack")
         } else if self.trom_compat {
-            format!("!{key}_trom.pack")
+            format!("!tw3k_fc_{name}_trom.pack")
         } else {
-            format!("{key}.pack")
+            format!("tw3k_fc_{name}_vanilla.pack")
         }
+    }
+
+    /// The project file's default name: the pack's name without its load-order `!`s.
+    pub fn project_filename(&self) -> String {
+        let pack = self.filename();
+        let stem = pack.trim_start_matches('!').trim_end_matches(".pack");
+        format!("{stem}.json")
     }
 
     pub fn settlement(&self) -> Option<&'static Settlement> {
@@ -1065,6 +1075,21 @@ mod tests {
         assert_eq!(std::fs::read(dir.join("text-size.json"))?, b"1");
         assert!(legacy.exists());
         Ok(())
+    }
+
+    #[test]
+    fn export_and_project_filenames_name_the_faction_and_campaign_base() {
+        let mut config = Config {
+            sect_name: "Jade Crane Society".into(),
+            ..Config::default()
+        };
+        assert_eq!(config.filename(), "tw3k_fc_jade_crane_society_vanilla.pack");
+        config.trom_compat = true;
+        assert_eq!(config.filename(), "!tw3k_fc_jade_crane_society_trom.pack");
+        config.trom_compat = false;
+        config.expanded_compat = true;
+        assert_eq!(config.filename(), "!!!tw3k_fc_jade_crane_society_190e.pack");
+        assert_eq!(config.project_filename(), "tw3k_fc_jade_crane_society_190e.json");
     }
 
     #[test]

@@ -1430,7 +1430,7 @@ impl Editor {
             self.project_folder.as_deref(),
         )
         .add_filter("TW3K Faction Creator project", &["json"])
-        .set_file_name(format!("{}.json", config.key()))
+        .set_file_name(config.project_filename())
         .save_file();
         let executor = cx.background_executor().clone();
         cx.spawn(async move |entity, cx| {
